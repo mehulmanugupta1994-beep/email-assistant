@@ -200,3 +200,119 @@ def test_scheduled_worker_lease_exceeds_workflow_timeout():
     assert SCHEDULED_RUN_TIMEOUT_MINUTES == 25
     assert WORKER_LEASE_MINUTES > SCHEDULED_RUN_TIMEOUT_MINUTES
     assert WORKER_LEASE_MINUTES == 30
+
+
+def test_send_uncertain_drafts_are_never_selected_by_automatic_send_worker(monkeypatch):
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, EmailMessage, ReplyDraft, ForwardDraft, OutboundDraft
+    import app.worker as worker
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+
+    user = User(email="uncertain-queue@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(user_id=user.id, provider="icloud", email="sender@example.test",
+                           connection_status="connected")
+    db.add(account)
+    db.flush()
+    message = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="source-uncertain",
+        thread_key="thread-uncertain", sender="sender@example.test",
+    )
+    db.add(message)
+    db.flush()
+    uncertain = [
+        ReplyDraft(user_id=user.id, message_id=message.id, status="send_uncertain"),
+        ForwardDraft(user_id=user.id, message_id=message.id, status="send_uncertain"),
+        OutboundDraft(user_id=user.id, account_id=account.id, status="send_uncertain"),
+    ]
+    db.add_all(uncertain)
+    db.commit()
+    db.close()
+
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+
+    def provider_send_must_not_run(*args, **kwargs):
+        raise AssertionError("An uncertain draft must never reach a provider send function.")
+
+    monkeypatch.setattr(worker, "send_icloud", provider_send_must_not_run)
+    monkeypatch.setattr(worker, "send_icloud_forward", provider_send_must_not_run)
+    monkeypatch.setattr(worker, "send_gmail", provider_send_must_not_run)
+    monkeypatch.setattr(worker, "send_gmail_forward", provider_send_must_not_run)
+
+    assert worker.run_send_once() is False
+
+    verify = factory()
+    assert verify.scalars(select(ReplyDraft.status)).all() == ["send_uncertain"]
+    assert verify.scalars(select(ForwardDraft.status)).all() == ["send_uncertain"]
+    assert verify.scalars(select(OutboundDraft.status)).all() == ["send_uncertain"]
+    verify.close()
+    engine.dispose()
+
+
+def test_reply_draft_cleanup_deletes_only_expired_unsent_drafts_by_created_at():
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, EmailMessage, ReplyDraft
+    from app.worker import cleanup_expired_reply_drafts
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+    now = datetime(2026, 12, 20, 2, 0, tzinfo=timezone.utc)
+    old = now - timedelta(days=31)
+    recent = now - timedelta(days=29)
+
+    user = User(email="reply-retention@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(user_id=user.id, provider="icloud", email="sender@example.test")
+    db.add(account)
+    db.flush()
+    message = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="source-retention",
+        thread_key="thread-retention", sender="sender@example.test",
+    )
+    db.add(message)
+    db.flush()
+
+    expired = ReplyDraft(user_id=user.id, message_id=message.id, status="draft",
+                         created_at=old, updated_at=recent)
+    recent_draft = ReplyDraft(user_id=user.id, message_id=message.id, status="draft",
+                              created_at=recent, updated_at=now)
+    queued = ReplyDraft(user_id=user.id, message_id=message.id, status="queued",
+                        created_at=old, updated_at=now)
+    sent = ReplyDraft(user_id=user.id, message_id=message.id, status="draft",
+                      provider_sent_id="provider-accepted", created_at=old, updated_at=now)
+    unknown_age = ReplyDraft(user_id=user.id, message_id=message.id, status="draft",
+                             created_at=None, updated_at=now)
+    db.add_all([expired, recent_draft, queued, sent, unknown_age])
+    db.commit()
+
+    assert cleanup_expired_reply_drafts(now=now, db_session=db) == 1
+    assert db.get(ReplyDraft, expired.id) is None
+    assert db.get(ReplyDraft, recent_draft.id) is not None
+    assert db.get(ReplyDraft, queued.id) is not None
+    assert db.get(ReplyDraft, sent.id) is not None
+    assert db.get(ReplyDraft, unknown_age.id) is not None
+    db.close()
+    engine.dispose()
