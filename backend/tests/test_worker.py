@@ -316,3 +316,98 @@ def test_reply_draft_cleanup_deletes_only_expired_unsent_drafts_by_created_at():
     assert db.get(ReplyDraft, unknown_age.id) is not None
     db.close()
     engine.dispose()
+
+
+
+def test_recover_stale_sync_jobs_preserves_account_and_enforces_attempt_limit(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, SyncJob
+    import app.worker as worker
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+
+    now = datetime.now(timezone.utc)
+    stale = now - timedelta(minutes=20)
+    recent = now - timedelta(minutes=2)
+
+    db = factory()
+    user = User(email="sync-recovery@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    first_account = EmailAccount(
+        user_id=user.id, provider="icloud", email="first@example.test"
+    )
+    second_account = EmailAccount(
+        user_id=user.id, provider="icloud", email="second@example.test"
+    )
+    db.add_all([first_account, second_account])
+    db.flush()
+
+    retryable = SyncJob(
+        user_id=user.id,
+        account_id=first_account.id,
+        status="running",
+        attempt_count=1,
+        updated_at=stale,
+    )
+    exhausted = SyncJob(
+        user_id=user.id,
+        account_id=second_account.id,
+        status="running",
+        attempt_count=worker.MAX_SYNC_ATTEMPTS,
+        updated_at=stale,
+    )
+    recent_running = SyncJob(
+        user_id=user.id,
+        account_id=first_account.id,
+        status="running",
+        attempt_count=1,
+        updated_at=recent,
+    )
+    db.add_all([retryable, exhausted, recent_running])
+    db.commit()
+    retryable_id, exhausted_id, recent_id = (
+        retryable.id, exhausted.id, recent_running.id
+    )
+    first_account_id, second_account_id = first_account.id, second_account.id
+    db.close()
+
+    assert worker.recover_stale_jobs(stale_minutes=10) == 2
+
+    verify = factory()
+    recovered = verify.get(SyncJob, retryable_id)
+    failed = verify.get(SyncJob, exhausted_id)
+    untouched = verify.get(SyncJob, recent_id)
+
+    assert recovered.status == "queued"
+    assert recovered.user_id == user.id
+    assert recovered.account_id == first_account_id
+    assert recovered.attempt_count == 1
+    assert recovered.available_at is not None
+    assert recovered.details == "Recovered after an interrupted background worker."
+
+    assert failed.status == "failed"
+    assert failed.user_id == user.id
+    assert failed.account_id == second_account_id
+    assert failed.attempt_count == worker.MAX_SYNC_ATTEMPTS
+    assert failed.details == (
+        "Sync stopped after repeated worker interruptions. Start a new manual sync to retry."
+    )
+
+    assert untouched.status == "running"
+    assert untouched.account_id == first_account_id
+    assert untouched.attempt_count == 1
+
+    verify.close()
+    engine.dispose()
