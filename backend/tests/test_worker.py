@@ -359,6 +359,7 @@ def test_recover_stale_sync_jobs_preserves_account_and_enforces_attempt_limit(mo
         account_id=first_account.id,
         status="running",
         attempt_count=1,
+        available_at=stale,
         updated_at=stale,
     )
     exhausted = SyncJob(
@@ -395,6 +396,7 @@ def test_recover_stale_sync_jobs_preserves_account_and_enforces_attempt_limit(mo
     assert recovered.account_id == first_account_id
     assert recovered.attempt_count == 1
     assert recovered.available_at is not None
+    assert worker._as_utc(recovered.available_at) > stale
     assert recovered.details == "Recovered after an interrupted background worker."
 
     assert failed.status == "failed"
