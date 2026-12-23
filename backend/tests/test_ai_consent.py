@@ -63,3 +63,37 @@ def test_background_provider_selection_fails_closed_without_user_permissions(mon
     with pytest.raises(RuntimeError):
         ai_enrichment._generate_text("private email", allow_gemini=False, allow_external=False)
     assert calls == []
+
+
+def test_email_ai_assist_denies_before_loading_email_or_calling_provider():
+    from app.main import email_ai_assist
+    from app.schemas import EmailAIAssistIn
+
+    with pytest.raises(HTTPException) as exc:
+        email_ai_assist(1, EmailAIAssistIn(mode="summary"), user=SimpleNamespace(id=7), db=FakeDB(None))
+    assert exc.value.status_code == 403
+
+
+def test_attachment_summary_denies_before_attachment_retrieval():
+    from app.main import summarize_message_attachments
+    from app.schemas import AttachmentSummaryIn
+
+    with pytest.raises(HTTPException) as exc:
+        summarize_message_attachments(1, AttachmentSummaryIn(attachment_indexes=[0]), user=SimpleNamespace(id=7), db=FakeDB(None))
+    assert exc.value.status_code == 403
+
+
+def test_linked_email_conversation_denies_without_gemini_consent():
+    from app.main import conversation_message
+    from app.schemas import MessageIn
+
+    class SequenceDB:
+        def __init__(self):
+            self.values = [SimpleNamespace(id=12, messages=[]), 99, None]
+
+        def scalar(self, _query):
+            return self.values.pop(0)
+
+    with pytest.raises(HTTPException) as exc:
+        conversation_message(12, MessageIn(content="Summarise the linked email"), user=SimpleNamespace(id=7), db=SequenceDB())
+    assert exc.value.status_code == 403
