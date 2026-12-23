@@ -42,3 +42,24 @@ def test_require_email_ai_consent_fails_closed():
 def test_unknown_provider_category_is_rejected():
     with pytest.raises(ValueError):
         email_ai_consent_enabled(FakeDB(None), 7, "unknown")
+
+
+def test_user_settings_permissions_have_database_default_false():
+    from app.models import UserSettings
+
+    assert UserSettings.__table__.c.gemini_email_processing_enabled.default.arg is False
+    assert UserSettings.__table__.c.external_ai_email_processing_enabled.default.arg is False
+
+
+def test_background_provider_selection_fails_closed_without_user_permissions(monkeypatch):
+    from app import ai_enrichment
+
+    calls = []
+    monkeypatch.setattr(ai_enrichment.settings, "gemini_api_key", "configured-for-test")
+    monkeypatch.setattr(ai_enrichment.settings, "gemini_background_summaries_enabled", True)
+    monkeypatch.setattr(ai_enrichment.settings, "email_external_provider_fallback_enabled", True)
+    monkeypatch.setattr(ai_enrichment, "generate_with_external_provider", lambda *args: calls.append(args))
+
+    with pytest.raises(RuntimeError):
+        ai_enrichment._generate_text("private email", allow_gemini=False, allow_external=False)
+    assert calls == []
