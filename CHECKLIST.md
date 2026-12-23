@@ -1,10 +1,10 @@
 # Delivery checklist — Email Assistant
 
-Status as of the latest code commit. CI passing does not prove live provider or cloud deployment.
+Status verified on 23 December 2026. CI passing does not prove live provider acceptance or Google Cloud deployment.
 
 | Area | Status | Notes |
 |---|---|---|
-| React dashboard and FastAPI API | Built | Cloud Run image serves both on one origin. |
+| React dashboard and FastAPI API | Built | Render currently serves the dashboard/API at https://email-assistant-mehul.onrender.com. Cloud Run image is prepared but not deployed. |
 | PostgreSQL-compatible database layer | Built | Accepts Neon pooled PostgreSQL URL and adds TLS when absent. |
 | User login and encrypted mailbox credentials | Built | PBKDF2 password hashing, HttpOnly/Secure/SameSite session cookie in production, encrypted provider credentials and single-user bootstrap. |
 | Login and browser-origin protections | Built | Persistent lockout after five failed sign-ins for 15 minutes; production state-changing browser requests require the exact configured Origin. Apple device-token routes use their separate token authentication. |
@@ -26,10 +26,10 @@ Status as of the latest code commit. CI passing does not prove live provider or 
 | Bounded worker retries and stale-job recovery | Built | Retries at 5/10-minute intervals; requeues interrupted jobs. |
 | Singleton background worker lease | Built | Neon-backed 20-minute lease prevents overlapping Cloud Run Job runs and expires after interrupted execution. |
 | Sync job visibility in dashboard | Built | Recent job activity shown under Accounts & Settings. |
-| Cloud Run dashboard/API deployment | Prepared | Deployment script includes a public dashboard smoke check and a database-backed `/api/health` check after provisioning. No completed deployment is recorded in the repository; confirm GCP project and billing state in the console. |
+| Render dashboard/API deployment | Live | Render service `email-assistant-mehul` is live on the free plan; latest verified deployment commit `4ef031c2ebf73c078066d0abbdcab7ac49637e49` (23 Dec 2026). |\n| Cloud Run dashboard/API deployment | Prepared | Deployment script includes dashboard and database-backed health checks. Google Cloud project, billing, deployment and worker IAM are not verified; do not describe Cloud Run as live. |
 | Cloud Run one-shot worker job | Prepared | Uses same container image and Neon/field-key secrets. Runtime service identity and scheduler identity each receive job-scoped run invoker permission. |
-| Immediate manual worker trigger | Built in main | Sync Now and first account sync request the Cloud Run worker immediately after the queue commit; the 15-minute scheduler remains the fallback. Live cloud IAM acceptance pending. |
-| Cloud Scheduler background trigger | Prepared | One job wakes the worker every 15 minutes in Asia/Kolkata to check the three configured daily sync slots, due retries and interrupted jobs. It does not perform an email sync every 15 minutes; can run with laptop off. |
+| Immediate manual worker trigger | Code prepared; live trigger pending | Sync Now and first account sync commit durable jobs and attempt the configured Cloud Run worker trigger. Cloud Run is not deployed/verified; scheduled GitHub Actions runs currently provide the verified background worker execution. |
+| Scheduled mailbox worker | Live and verified | GitHub Actions cron checks the seven configured slots every two hours from 08:00 through 20:00 IST. A 23 Dec run completed an iCloud sync job successfully. |\n| Cloud Scheduler background trigger | Prepared, not deployed | The Cloud Run alternative includes a 15-minute worker wake-up, but is not the current production scheduler. |
 | Neon database | Created | Free-tier Email Assistant project and production branch are ready. Direct inspection on 16 Nov 2026 found no application tables; first successful app startup should initialise them. |
 | Per-email card actions | Built in main | Each email card has its own View Original, Prepare Reply, Read/Unread, Delete, Block Sender, Summarise Entire Thread and Ask a Question controls. AI actions report the approval blocker without returning fabricated output. |
 | Provider-confirmed read and unread | Built in main | Both directions update iCloud/Gmail first; local state changes only after provider confirmation. |
@@ -54,10 +54,10 @@ Status as of the latest code commit. CI passing does not prove live provider or 
 7. Check that emails appear, read/Trash actions update the provider, and a test reply reaches a mailbox you control.
 8. Review Google Cloud billing and Neon usage after initial operation. Free allowances are limits, not an assurance of zero cost.
 
-No live deployment or mailbox access is claimed until account/credential setup and real-provider tests succeed.
+Render deployment is verified, but Google Cloud Run deployment and live provider acceptance remain pending. The scheduled worker completed an iCloud sync job on 23 December 2026; full acceptance of read/unread, Trash, restore, thread retrieval and sending still requires a controlled user-led test.
 
 
-## Additional completion notes (18 November 2026)
+## Additional completion notes (23 December 2026)
 
 - Added the private Apple Shortcuts enrollment/queue-runner guide at `docs/apple-shortcuts-setup.md`; the UI's existing setup-guide link now resolves to a real file.
 - Added encrypted logical backup and guarded restore scripts. The scripts use a temporary permission-restricted `.pgpass` file so the database password is not passed as a process argument; the backup passphrase is prompted interactively.
