@@ -19,6 +19,9 @@ class FakeDB:
         self.commits = 0
         self.rollbacks = 0
 
+    def scalar(self, _statement):
+        return SimpleNamespace(gemini_email_processing_enabled=True, external_ai_email_processing_enabled=False)
+
     def scalars(self, _statement):
         return FakeRows(self.rows)
 
@@ -57,7 +60,7 @@ def test_enrichment_loop_stops_after_provider_wide_gemini_failure(monkeypatch):
     monkeypatch.setattr(
         ai_enrichment,
         "_generate_text",
-        lambda _prompt: (
+        lambda _prompt, **_kwargs: (
             attempted.append("called")
             or (_ for _ in ()).throw(ai_enrichment.GeminiBatchStop("synthetic HTTP 503"))
         ),
