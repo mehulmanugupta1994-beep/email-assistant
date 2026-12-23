@@ -413,3 +413,13 @@ def test_recover_stale_sync_jobs_preserves_account_and_enforces_attempt_limit(mo
 
     verify.close()
     engine.dispose()
+
+
+
+def test_scheduled_sync_status_does_not_claim_ai_enrichment_is_enabled():
+    from app.worker import _scheduled_sync_details
+
+    details = _scheduled_sync_details("08:00", "Asia/Kolkata")
+    assert "Scheduled mailbox sync" in details
+    assert "AI enrichment disabled pending explicit approval" in details
+    assert "summaries enabled" not in details

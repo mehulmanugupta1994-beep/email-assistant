@@ -462,6 +462,14 @@ def recover_stale_jobs(stale_minutes: int = WORKER_LEASE_MINUTES + 5) -> int:
         db.close()
 
 
+def _scheduled_sync_details(slot: str, timezone_name: str) -> str:
+    """Describe scheduled work without implying private-email AI processing is enabled."""
+    return (
+        f"Scheduled mailbox sync ({slot} {timezone_name}; "
+        "AI enrichment disabled pending explicit approval)."
+    )
+
+
 def schedule_due_syncs() -> int:
     # Mailbox synchronisation only; AI review and notifications are deliberately disabled.
     db = SessionLocal()
@@ -495,7 +503,7 @@ def schedule_due_syncs() -> int:
                 )).all()
                 for account in accounts:
                     db.add(SyncJob(user_id=user_id, account_id=account.id, status="queued",
-                                   details=f"Scheduled mailbox sync ({slot} {timezone_name}; background email/attachment summaries enabled when Gemini is configured)."))
+                                   details=_scheduled_sync_details(slot, timezone_name)))
                     queued += 1
         db.commit()
         return queued
@@ -550,7 +558,7 @@ def run_send_batch(max_jobs: int = 25) -> int:
 
 def main() -> None:
     init_db()
-    log.info("Worker running: mailbox sync and configured background email/attachment summaries enabled; proactive notifications disabled.")
+    log.info("Worker running: mailbox sync enabled; AI enrichment and proactive notifications disabled pending explicit approval.")
     next_expiry_cleanup = 0.0
     next_send_recovery = 0.0
     while True:
