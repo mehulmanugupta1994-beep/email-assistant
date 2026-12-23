@@ -613,6 +613,7 @@ def messages(
         before_date = ""
         if settings.gemini_api_key and folder == "inbox" and email_ai_consent_enabled(db, user.id, "gemini"):
             try:
+                require_email_ai_consent(db, user.id, "gemini")
                 parsed = httpx.post(
                     "https://generativelanguage.googleapis.com/v1beta/interactions",
                     headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
@@ -866,6 +867,7 @@ def email_ai_assist(message_id: int, data: EmailAIAssistIn,
             f"Recent drafting conversation:\n{recent_history}\n\n"
             f"User's latest instruction:\n{data.instruction[:6000]}"
         )
+        require_email_ai_consent(db, user.id, "gemini")
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
@@ -1008,6 +1010,8 @@ def summarize_message_attachments(
         "\n\n".join("FILE: " + item["filename"] + "\n" + item["content"] for item in usable)
     )
     try:
+        # Recheck after attachment extraction and immediately before provider transmission.
+        require_email_ai_consent(db, user.id, "gemini")
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
@@ -2630,6 +2634,8 @@ def conversation_message(
         "Answer in clear, useful language.\\n\\nConversation:\\n" + transcript
     )
     try:
+        if has_linked_email_context:
+            require_email_ai_consent(db, user.id, "gemini")
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
