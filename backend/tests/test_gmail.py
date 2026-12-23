@@ -116,3 +116,75 @@ def test_gmail_forward_builds_new_message_without_original_thread_id(monkeypatch
     body_text = body.get_payload(decode=True).decode(body.get_content_charset() or "utf-8")
     assert "Original contract text" in body_text
     assert "Please review." in body_text
+
+
+def test_sync_gmail_restored_reconciles_only_messages_back_in_inbox(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, EmailMessage
+    from app import gmail
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+    user = User(email="restore-check@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id, provider="gmail", email="owner@example.test",
+        connection_status="connected",
+    )
+    db.add(account)
+    db.flush()
+    now = datetime.now(timezone.utc)
+    restored = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="restored-1",
+        thread_key="thread-1", sender="sender@example.test", subject="Restored",
+        received_at=now - timedelta(days=20), is_trashed=True, is_read=False,
+    )
+    still_trashed = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="still-trashed",
+        thread_key="thread-2", sender="sender@example.test", subject="Still trashed",
+        received_at=now - timedelta(days=10), is_trashed=True, is_read=False,
+    )
+    archived = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="archived-1",
+        thread_key="thread-3", sender="sender@example.test", subject="Archived",
+        received_at=now - timedelta(days=5), is_trashed=True, is_read=False,
+    )
+    db.add_all([restored, still_trashed, archived])
+    db.commit()
+
+    calls = []
+    def fake_request(db_arg, account_arg, method, path, params=None, json_body=None):
+        calls.append(path)
+        provider_id = path.rsplit("/", 1)[-1]
+        labels = {
+            "restored-1": ["INBOX"],
+            "still-trashed": ["TRASH"],
+            "archived-1": ["CATEGORY_PERSONAL"],
+        }[provider_id]
+        return {"labelIds": labels}
+
+    monkeypatch.setattr(gmail, "gmail_request", fake_request)
+    assert gmail.sync_gmail_restored(db, account) == 1
+    db.refresh(restored)
+    db.refresh(still_trashed)
+    db.refresh(archived)
+
+    assert restored.is_trashed is False
+    assert restored.is_read is True
+    assert still_trashed.is_trashed is True
+    assert archived.is_trashed is True
+    assert len(calls) == 3
+
+    db.close()
+    engine.dispose()
