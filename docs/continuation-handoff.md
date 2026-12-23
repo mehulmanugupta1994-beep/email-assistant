@@ -58,17 +58,27 @@ The initial review slots were 08:00, 12:00 and 17:00 IST. The later implementati
 
 - AI current-message and entire-thread summaries, AI-generated reply drafting, Ask a Question responses, automatic priority assessment, automatic follow-up extraction/updates, attachment-content analysis, and delegated AI task execution.
 - The Apple Shortcut itself has not been installed/enrolled and tested against a live Mac/iPhone; the server-side command queue alone does not create native Apple Notes or Reminders.
-- A Render web service is deployed and serving the application at https://email-assistant-mehul.onrender.com. Its latest verified deployment is commit `5659caf7774aa534114ed2ca551da3213d8bb162` (23 December 2026). Render is on the free plan; this is not a verified Google Cloud Run deployment. Real-provider acceptance still requires user-led test actions.
+- A Render web service is deployed and serving the application at https://email-assistant-mehul.onrender.com. Its latest verified deployment is commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` (23 December 2026; deployment `dep-dclqee8ae00c73agm1ag`, status `live`). Render is on the free plan; this is not a verified Google Cloud Run deployment. Real-provider acceptance still requires user-led test actions.
 - Do not describe any of these pending capabilities as working features until the relevant approval, device/account setup, implementation and tests are complete.
 
 ## Verified production status — 23 December 2026
 
 - Render service `email-assistant-mehul` is live at https://email-assistant-mehul.onrender.com, connected to the repository's `main` branch. The latest checked live deployment is commit `5659caf7774aa534114ed2ca551da3213d8bb162`.
 - GitHub Actions CI passed on that main commit. The scheduled mailbox worker also completed an iCloud sync job successfully on 23 December 2026.
-- Gmail OAuth client ID and secret were absent from the scheduled worker environment at the last inspection. iCloud worker execution remains available; Gmail OAuth refresh requires owner configuration if Gmail is needed.
+- Render environment inspection on 23 December 2026 showed no `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`. The immediate GitHub Actions dispatch path is implemented in `backend/app/cloud_jobs.py`, but cannot be activated until the owner adds a fine-grained GitHub token with Actions: Read and write access for this repository directly in Render Environment. Do not share the token in chat or source control. The scheduled GitHub Actions workflow remains the fallback. Gmail OAuth client credentials are also missing from the Render web service and scheduled worker environment; Gmail OAuth refresh cannot be considered production-ready until the owner configures both credentials in the required environments. iCloud worker execution remains available.
 - AI enrichment is not approved for private email content. The scheduled workflow must keep Gemini background summaries, Groq and Cloudflare disabled until the user explicitly approves a compliant provider/data-processing arrangement. Provider credentials alone do not constitute consent.
 - Gmail and iCloud restore-to-Inbox reconciliation changes are merged and CI-tested. Live provider acceptance remains separate from unit/integration test coverage.
 
+## Latest worker-dispatch and CI verification — 23 December 2026
+
+- PR #75 merged the dispatch-mode correction: manual Sync Now and first-account sync dispatch the normal mailbox worker (`send_only=false`); only explicitly approved send jobs dispatch the send-only path (`send_only=true`).
+- PR #76 corrected the Settings confirmation so it no longer implies that configuring Gemini enables background AI summaries. Background enrichment remains disabled.
+- CI on `main` commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` passed: backend compile and tests (including PostgreSQL integration), frontend build/session tests, shell validation, backup/restore checks and Docker image build.
+- The mail-sync workflow runs at 02:30, 04:30, 06:30, 08:30, 10:30, 12:30 and 14:30 UTC (08:00–20:00 IST every two hours). Workflow dispatch accepts a boolean `send_only` input. The workflow keeps Gemini, Groq and Cloudflare background enrichment disabled.
+- Render deployment for commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` is confirmed live. Health checks returned HTTP 200.
+- Immediate dispatch is still blocked by the missing Render `GITHUB_WORKER_TOKEN`. Required fine-grained token permission is Actions: Read and write, scoped only to this repository. Add it directly through the Render dashboard; never put the token in chat, Git, an issue or this document.
+- The Render environment also lacks Google OAuth client ID and secret. Configure the OAuth Web client in the Render environment and the corresponding GitHub Actions secrets before treating Gmail OAuth refresh as available. The callback must match the deployed app's configured redirect URI.
+- No mailbox content was accessed and no outgoing email was sent during these code and deployment checks. Do not perform live provider acceptance tests without the user's explicit go-ahead.
 ## Important AI integration and licensing blocker
 
 OpenAI's current Help Center says ChatGPT Go, Plus, Pro and Business users may use included plan usage in participating commercial apps that support it, subject to app eligibility and the user's separate authorization. This Email Assistant is not currently an approved participating app.
