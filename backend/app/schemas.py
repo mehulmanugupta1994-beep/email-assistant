@@ -116,6 +116,8 @@ class ConversationLinkIn(BaseModel):
 class UserSettingsPatchIn(BaseModel):
     sync_times: list[str] = Field(min_length=1, max_length=6)
     timezone: str = Field(min_length=1, max_length=64)
+    gemini_email_processing_enabled: bool | None = None
+    external_ai_email_processing_enabled: bool | None = None
 
 class AttachmentSummaryIn(BaseModel):
     attachment_indexes: list[int] = Field(min_length=1, max_length=10)
