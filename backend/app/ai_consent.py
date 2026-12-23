@@ -6,7 +6,7 @@ from .models import UserSettings
 
 def email_ai_consent_enabled(db, user_id: int, provider: str) -> bool:
     """Return an explicit, persisted per-user permission; missing rows fail closed."""
-    row = db.scalar(select(UserSettings).where(UserSettings.user_id == user_id))
+    row = db.scalar(select(UserSettings).where(UserSettings.user_id == user_id).execution_options(populate_existing=True))
     if row is None:
         return False
     if provider == "gemini":
