@@ -11,9 +11,14 @@ class FakeDB:
     def __init__(self, source, account):
         self.source = source
         self.account = account
+        self.scalar_values = [
+            SimpleNamespace(gemini_email_processing_enabled=True, external_ai_email_processing_enabled=False),
+            source,
+            SimpleNamespace(gemini_email_processing_enabled=True, external_ai_email_processing_enabled=False),
+        ]
 
     def scalar(self, _query):
-        return self.source
+        return self.scalar_values.pop(0)
 
     def get(self, model, _id):
         return self.account

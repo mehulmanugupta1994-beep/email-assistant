@@ -13,7 +13,7 @@ def test_email_content_never_falls_back_without_separate_consent(monkeypatch):
 
     monkeypatch.setattr(ai_enrichment, "generate_with_external_provider", must_not_route)
     try:
-        ai_enrichment._generate_text("private email content")
+        ai_enrichment._generate_text("private email content", allow_gemini=True, allow_external=False)
     except RuntimeError as exc:
         assert "Explicit email-provider consent is required" in str(exc)
     else:
@@ -28,6 +28,6 @@ def test_email_external_fallback_requires_both_consent_and_provider_enablement(m
     monkeypatch.setattr(ai_enrichment, "enabled_external_providers", lambda: ["groq"])
     monkeypatch.setattr(ai_enrichment, "generate_with_external_provider", lambda provider, prompt: "test summary")
 
-    result, provider = ai_enrichment._generate_text("test email content")
+    result, provider = ai_enrichment._generate_text("test email content", allow_gemini=True, allow_external=True)
     assert result == "test summary"
     assert provider == "groq"

@@ -50,6 +50,10 @@ def _add_missing_columns(table: str, definitions: dict[str, str]) -> None:
 def init_db():
     from . import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns("user_settings", {
+        "gemini_email_processing_enabled": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "external_ai_email_processing_enabled": "BOOLEAN NOT NULL DEFAULT FALSE"
+    })
     _add_missing_columns("users", {"auth_version": "INTEGER NOT NULL DEFAULT 0"})
     timestamp_type = "TIMESTAMP WITH TIME ZONE" if DATABASE_URL.get_backend_name() == "postgresql" else "DATETIME"
     _add_missing_columns("reply_drafts", {"provider_sent_id": "VARCHAR(500)", "sent_at": timestamp_type, "created_at": timestamp_type})

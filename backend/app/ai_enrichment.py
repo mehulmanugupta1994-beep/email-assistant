@@ -10,7 +10,7 @@ import httpx
 from sqlalchemy import select
 
 from .config import settings
-from .models import EmailMessage, EmailAccount, ActivityLog
+from .models import EmailMessage, EmailAccount, ActivityLog, UserSettings
 from .providers import list_icloud_attachments, get_icloud_attachment
 from .gmail import list_gmail_attachments, get_gmail_attachment
 from .ai_providers import enabled_external_providers, generate_with_external_provider, ProviderUnavailable
@@ -115,10 +115,10 @@ def _gemini_text(prompt: str) -> str:
     return "\n".join(parts).strip()
 
 
-def _generate_text(prompt: str) -> tuple[str, str]:
-    """Use Gemini for email content; external fallbacks require a separate explicit consent flag."""
+def _generate_text(prompt: str, *, allow_gemini: bool, allow_external: bool) -> tuple[str, str]:
+    """Use only providers explicitly permitted for this mailbox owner and enabled globally."""
     failures = []
-    if settings.gemini_api_key and settings.gemini_background_summaries_enabled:
+    if allow_gemini and settings.gemini_api_key and settings.gemini_background_summaries_enabled:
         try:
             result = _gemini_text(prompt)
             if result:
@@ -133,7 +133,7 @@ def _generate_text(prompt: str) -> tuple[str, str]:
             failures.append(f"gemini: {type(exc).__name__}")
             log.warning("Gemini unavailable for this email task (%s).", type(exc).__name__)
 
-    if not settings.email_external_provider_fallback_enabled:
+    if not allow_external or not settings.email_external_provider_fallback_enabled:
         raise RuntimeError(
             "Gemini is unavailable and external AI providers are disabled for private email content. "
             "Explicit email-provider consent is required before using Groq or Cloudflare. "
@@ -204,12 +204,12 @@ def _attachment_text(db, account: EmailAccount, message: EmailMessage) -> tuple[
 
 def enrich_synced_messages(db, account: EmailAccount, batch_size: int = 20) -> dict:
     """Create missing email and attachment summaries after mailbox sync; never sends or modifies mail."""
-    has_gemini = bool(settings.gemini_api_key and settings.gemini_background_summaries_enabled)
-    # Configured provider credentials do not authorize processing private mailbox content.
-    has_external = bool(
-        settings.email_external_provider_fallback_enabled
-        and enabled_external_providers()
-    )
+    # Per-user permissions are an additional requirement; global flags can only further restrict processing.
+    user_settings = db.scalar(select(UserSettings).where(UserSettings.user_id == account.user_id))
+    allow_gemini = bool(user_settings and user_settings.gemini_email_processing_enabled)
+    allow_external = bool(user_settings and user_settings.external_ai_email_processing_enabled)
+    has_gemini = bool(allow_gemini and settings.gemini_api_key and settings.gemini_background_summaries_enabled)
+    has_external = bool(allow_external and settings.email_external_provider_fallback_enabled and enabled_external_providers())
     if not has_gemini and not has_external:
         return {"processed": 0, "failed": 0, "skipped": "No free AI provider is enabled and configured"}
     rows = db.scalars(
@@ -228,6 +228,15 @@ def enrich_synced_messages(db, account: EmailAccount, batch_size: int = 20) -> d
     processed = failed = 0
     for row in rows:
         try:
+            # Refresh persisted permissions before touching this message or its attachments.
+            user_settings = db.scalar(select(UserSettings).where(UserSettings.user_id == account.user_id).execution_options(populate_existing=True))
+            allow_gemini = bool(user_settings and user_settings.gemini_email_processing_enabled)
+            allow_external = bool(user_settings and user_settings.external_ai_email_processing_enabled)
+            has_gemini = bool(allow_gemini and settings.gemini_api_key and settings.gemini_background_summaries_enabled)
+            has_external = bool(allow_external and settings.email_external_provider_fallback_enabled and enabled_external_providers())
+            if not has_gemini and not has_external:
+                log.info("Stopping mailbox enrichment after AI permission was disabled for user_id=%s", account.user_id)
+                break
             attachment_content = ""
             attachment_notes = []
             if row.has_attachments and not row.attachment_summary:
@@ -245,7 +254,16 @@ def enrich_synced_messages(db, account: EmailAccount, batch_size: int = 20) -> d
                 f"Subject: {row.subject}\nEmail body:\n{(row.body_text or '')[:MAX_EMAIL_CHARS]}\n\n"
                 f"Attachment text:\n{attachment_content[:MAX_ATTACHMENT_CHARS * MAX_ATTACHMENTS_PER_EMAIL]}"
             )
-            result, provider_used = _generate_text(prompt)
+            # Refresh again after attachment retrieval, immediately before provider transmission.
+            user_settings = db.scalar(select(UserSettings).where(UserSettings.user_id == account.user_id).execution_options(populate_existing=True))
+            allow_gemini = bool(user_settings and user_settings.gemini_email_processing_enabled)
+            allow_external = bool(user_settings and user_settings.external_ai_email_processing_enabled)
+            has_gemini = bool(allow_gemini and settings.gemini_api_key and settings.gemini_background_summaries_enabled)
+            has_external = bool(allow_external and settings.email_external_provider_fallback_enabled and enabled_external_providers())
+            if not has_gemini and not has_external:
+                log.info("Stopping mailbox enrichment after AI permission or provider switch was disabled for user_id=%s", account.user_id)
+                break
+            result, provider_used = _generate_text(prompt, allow_gemini=allow_gemini, allow_external=allow_external)
             log.info("Generated email summary using provider=%s for message_id=%s", provider_used, row.id)
             if not row.current_summary:
                 row.current_summary = result

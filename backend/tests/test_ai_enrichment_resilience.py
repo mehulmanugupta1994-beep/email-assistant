@@ -54,4 +54,4 @@ def test_batch_stop_is_not_hidden_by_generic_fallback_error(monkeypatch):
     )
 
     with pytest.raises(ai_enrichment.GeminiBatchStop, match="HTTP 503"):
-        ai_enrichment._generate_text("synthetic test prompt")
+        ai_enrichment._generate_text("synthetic test prompt", allow_gemini=True, allow_external=False)

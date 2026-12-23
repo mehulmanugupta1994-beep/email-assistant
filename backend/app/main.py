@@ -23,7 +23,7 @@ from .config import settings
 from .db import get_db, init_db, SessionLocal
 from .models import (
     User, EmailAccount, EmailMessage, EmailActionJob, ReplyDraft, ForwardDraft, OutboundDraft, FollowUp, AITask,
-    AIConversation, SyncJob, OAuthState, BlockedSender, UserSettings, LoginThrottle, AppleDevice,
+    AIConversation, EmailConversationItem, SyncJob, OAuthState, BlockedSender, UserSettings, LoginThrottle, AppleDevice,
     AppleDeviceEnrollment, AppleDeviceCommand, ActivityLog, EmailOpenTracking, EmailOpenEvent, ExternalSentMessage, utcnow
 )
 from .security import (
@@ -44,6 +44,7 @@ from .cloud_jobs import trigger_mailbox_worker
 
 logger = logging.getLogger("email-assistant-api")
 from .thread_retrieval import load_provider_thread
+from .ai_consent import email_ai_consent_enabled, require_email_ai_consent
 
 app = FastAPI(title=settings.app_name, version="0.2.0")
 app.add_middleware(
@@ -342,7 +343,10 @@ def get_user_settings(user: User = Depends(current_user), db: Session = Depends(
             db.refresh(item)
     return {
         "sync_times": item.sync_times, "timezone": item.timezone,
-        "ai_processing_enabled": False, "notifications_enabled": False
+        "ai_processing_enabled": bool(item.gemini_email_processing_enabled or item.external_ai_email_processing_enabled),
+        "gemini_email_processing_enabled": bool(item.gemini_email_processing_enabled),
+        "external_ai_email_processing_enabled": bool(item.external_ai_email_processing_enabled),
+        "notifications_enabled": False
     }
 
 @app.patch("/api/settings")
@@ -364,10 +368,17 @@ def update_user_settings(data: UserSettingsPatchIn, user: User = Depends(current
         db.add(item)
     item.sync_times = times
     item.timezone = data.timezone
+    if data.gemini_email_processing_enabled is not None:
+        item.gemini_email_processing_enabled = data.gemini_email_processing_enabled
+    if data.external_ai_email_processing_enabled is not None:
+        item.external_ai_email_processing_enabled = data.external_ai_email_processing_enabled
     db.commit()
     return {
         "sync_times": item.sync_times, "timezone": item.timezone,
-        "ai_processing_enabled": False, "notifications_enabled": False
+        "ai_processing_enabled": bool(item.gemini_email_processing_enabled or item.external_ai_email_processing_enabled),
+        "gemini_email_processing_enabled": bool(item.gemini_email_processing_enabled),
+        "external_ai_email_processing_enabled": bool(item.external_ai_email_processing_enabled),
+        "notifications_enabled": False
     }
 
 @app.get("/api/accounts")
@@ -600,8 +611,9 @@ def messages(
         sender_filter = ""
         after_date = ""
         before_date = ""
-        if settings.gemini_api_key and folder == "inbox":
+        if settings.gemini_api_key and folder == "inbox" and email_ai_consent_enabled(db, user.id, "gemini"):
             try:
+                require_email_ai_consent(db, user.id, "gemini")
                 parsed = httpx.post(
                     "https://generativelanguage.googleapis.com/v1beta/interactions",
                     headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
@@ -792,6 +804,7 @@ def message_thread(
 @app.post("/api/messages/{message_id}/ai-assist")
 def email_ai_assist(message_id: int, data: EmailAIAssistIn,
                     user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_email_ai_consent(db, user.id, "gemini")
     if not settings.gemini_api_key:
         raise HTTPException(503, "Gemini API key is not configured. Add GEMINI_API_KEY to the service environment to enable AI.")
     source = db.scalar(select(EmailMessage).where(
@@ -854,6 +867,7 @@ def email_ai_assist(message_id: int, data: EmailAIAssistIn,
             f"Recent drafting conversation:\n{recent_history}\n\n"
             f"User's latest instruction:\n{data.instruction[:6000]}"
         )
+        require_email_ai_consent(db, user.id, "gemini")
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
@@ -940,6 +954,8 @@ def summarize_message_attachments(
     message_id: int, data: AttachmentSummaryIn,
     user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
+    # Check consent before fetching or extracting any attachment bytes.
+    require_email_ai_consent(db, user.id, "gemini")
     if not settings.gemini_api_key:
         raise HTTPException(503, "Gemini API key is not configured.")
     row = db.scalar(select(EmailMessage).where(
@@ -994,6 +1010,8 @@ def summarize_message_attachments(
         "\n\n".join("FILE: " + item["filename"] + "\n" + item["content"] for item in usable)
     )
     try:
+        # Recheck after attachment extraction and immediately before provider transmission.
+        require_email_ai_consent(db, user.id, "gemini")
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
@@ -2584,6 +2602,13 @@ def conversation_message(
     ))
     if not item:
         raise HTTPException(404, "Conversation not found")
+    # A linked email conversation may already contain private mailbox excerpts.
+    # Require Gemini consent before adding another prompt to that conversation.
+    has_linked_email_context = db.scalar(select(EmailConversationItem.id).where(
+        EmailConversationItem.conversation_id == item.id
+    ).limit(1))
+    if has_linked_email_context:
+        require_email_ai_consent(db, user.id, "gemini")
     history = list(item.messages or [])
     history.append({"role": "user", "content": data.content, "at": utcnow().isoformat()})
     if not settings.gemini_api_key:
@@ -2609,6 +2634,8 @@ def conversation_message(
         "Answer in clear, useful language.\\n\\nConversation:\\n" + transcript
     )
     try:
+        if has_linked_email_context:
+            require_email_ai_consent(db, user.id, "gemini")
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/interactions",
             headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},

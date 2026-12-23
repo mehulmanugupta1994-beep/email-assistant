@@ -12,6 +12,9 @@ class _Database:
     def __init__(self):
         self.queried = False
 
+    def scalar(self, statement):
+        return getattr(self, "user_settings", None)
+
     def scalars(self, statement):
         self.queried = True
         return _QueryResult()
@@ -41,6 +44,7 @@ def test_external_provider_preflight_is_available_after_explicit_consent(monkeyp
     monkeypatch.setattr(enrichment.settings, "email_external_provider_fallback_enabled", True)
     monkeypatch.setattr(enrichment, "enabled_external_providers", lambda: ["groq"])
     db = _Database()
+    db.user_settings = SimpleNamespace(gemini_email_processing_enabled=False, external_ai_email_processing_enabled=True)
     account = SimpleNamespace(id=1, user_id=2)
 
     result = enrichment.enrich_synced_messages(db, account)

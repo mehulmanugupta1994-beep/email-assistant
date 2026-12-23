@@ -318,6 +318,8 @@ class UserSettings(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
     sync_times: Mapped[list] = mapped_column(JSON, default=lambda: ["08:00", "12:00", "17:00"])
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    gemini_email_processing_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    external_ai_email_processing_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 class WorkerLease(Base):
