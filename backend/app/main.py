@@ -23,7 +23,7 @@ from .config import settings
 from .db import get_db, init_db, SessionLocal
 from .models import (
     User, EmailAccount, EmailMessage, EmailActionJob, ReplyDraft, ForwardDraft, OutboundDraft, FollowUp, AITask,
-    AIConversation, SyncJob, OAuthState, BlockedSender, UserSettings, LoginThrottle, AppleDevice,
+    AIConversation, EmailConversationItem, SyncJob, OAuthState, BlockedSender, UserSettings, LoginThrottle, AppleDevice,
     AppleDeviceEnrollment, AppleDeviceCommand, ActivityLog, EmailOpenTracking, EmailOpenEvent, ExternalSentMessage, utcnow
 )
 from .security import (
@@ -2598,6 +2598,13 @@ def conversation_message(
     ))
     if not item:
         raise HTTPException(404, "Conversation not found")
+    # A linked email conversation may already contain private mailbox excerpts.
+    # Require Gemini consent before adding another prompt to that conversation.
+    has_linked_email_context = db.scalar(select(EmailConversationItem.id).where(
+        EmailConversationItem.conversation_id == item.id
+    ).limit(1))
+    if has_linked_email_context:
+        require_email_ai_consent(db, user.id, "gemini")
     history = list(item.messages or [])
     history.append({"role": "user", "content": data.content, "at": utcnow().isoformat()})
     if not settings.gemini_api_key:
