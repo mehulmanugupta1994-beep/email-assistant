@@ -1156,6 +1156,10 @@ def _run_email_action_job(job_id: int):
             except Exception:
                 db.rollback()
             logger.warning("Mailbox action job %s attempt %s failed: %s", job_id, attempt, type(exc).__name__)
+            # The dispatcher owns all subsequent retries. Exit this attempt after
+            # re-queueing so this thread cannot race a newly claimed dispatcher
+            # thread and execute the same provider action concurrently.
+            return
         finally:
             db.close()
 
