@@ -77,3 +77,11 @@ def test_github_actions_fallback_dispatches_send_only_run(monkeypatch):
     )
     assert calls["json"] == {"ref": "main", "inputs": {"send_only": "true"}}
     assert calls["headers"]["Authorization"] == "Bearer github-test-token"
+
+
+
+def test_default_worker_repository_targets_current_email_assistant_repo():
+    from app.config import Settings
+
+    config = Settings(_env_file=None)
+    assert config.github_repository == "mehulmanugupta1994-beep/email-assistant"
