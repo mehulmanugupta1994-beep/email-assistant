@@ -17,6 +17,9 @@ class _Database:
         self.rows = rows
         self.added = []
 
+    def scalar(self, _statement):
+        return SimpleNamespace(gemini_email_processing_enabled=True, external_ai_email_processing_enabled=False)
+
     def scalars(self, statement):
         return _Rows(self.rows)
 
@@ -50,7 +53,7 @@ def test_enrichment_failure_log_does_not_include_exception_message(monkeypatch, 
     monkeypatch.setattr(enrichment.settings, "gemini_background_summaries_enabled", True)
     monkeypatch.setattr(enrichment.settings, "email_external_provider_fallback_enabled", False)
 
-    def fail_with_sensitive_message(prompt):
+    def fail_with_sensitive_message(prompt, **_kwargs):
         raise RuntimeError(marker)
 
     monkeypatch.setattr(enrichment, "_generate_text", fail_with_sensitive_message)
