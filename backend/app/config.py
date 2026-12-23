@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     cloud_region: str = ""
     mail_worker_job: str = ""
     github_worker_token: str = ""
-    github_repository: str = "mehulmanu98-png/email-assistant"
+    github_repository: str = "mehulmanugupta1994-beep/email-assistant"
     github_worker_ref: str = "main"
 
 @lru_cache
