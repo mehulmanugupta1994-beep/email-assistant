@@ -626,8 +626,12 @@ def send_icloud(account: EmailAccount, to: list[str], cc: list[str], bcc: list[s
     message["Subject"] = subject
     message["Message-ID"] = make_msgid()
     if source_message and not source_message.provider_message_id.startswith(("icloud-seq-", "icloud-uid")):
+        # Preserve RFC 5322 ancestry without duplicating IDs in References.
         message["In-Reply-To"] = source_message.provider_message_id
-        message["References"] = (source_message.thread_key + " " + source_message.provider_message_id).strip()
+        reference_ids = re.findall(r"<[^<>\s]+>", source_message.thread_key or "")
+        if source_message.provider_message_id not in reference_ids:
+            reference_ids.append(source_message.provider_message_id)
+        message["References"] = " ".join(dict.fromkeys(reference_ids))
     message.set_content(body)
     if tracking_url:
         safe_body = html.escape(body).replace("\n", "<br>\n")
