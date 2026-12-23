@@ -225,6 +225,51 @@ def sync_gmail_trash(db: Session, account: EmailAccount, days: int = 90, limit: 
     return changed
 
 
+
+def sync_gmail_restored(db: Session, account: EmailAccount, limit: int = 200) -> int:
+    """Discover locally trashed messages that have since been restored to Gmail Inbox.
+
+    Normal incremental sync only sees recent Inbox arrivals. A restored older message
+    can therefore remain hidden indefinitely. Recheck a bounded set of locally
+    trashed, recent messages by provider ID and trust Gmail's current labels.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=90)
+    candidates = db.scalars(
+        select(StoredMessage)
+        .where(
+            StoredMessage.account_id == account.id,
+            StoredMessage.is_trashed.is_(True),
+            StoredMessage.received_at >= cutoff,
+        )
+        .order_by(StoredMessage.received_at.desc())
+        .limit(max(1, min(limit, 500)))
+    ).all()
+    changed = 0
+    for existing in candidates:
+        latest_trash_job = db.scalar(
+            select(EmailActionJob)
+            .where(
+                EmailActionJob.message_id == existing.id,
+                EmailActionJob.action == "trash",
+            )
+            .order_by(EmailActionJob.id.desc())
+            .limit(1)
+        )
+        if latest_trash_job and latest_trash_job.status in {"queued", "running"}:
+            continue
+        data = gmail_request(
+            db, account, "GET", "/messages/" + existing.provider_message_id,
+            params={"format": "minimal"},
+        )
+        labels = set(data.get("labelIds") or [])
+        if "INBOX" in labels and "TRASH" not in labels:
+            existing.is_trashed = False
+            existing.is_read = "UNREAD" not in labels
+            changed += 1
+    db.commit()
+    return changed
+
+
 def sync_gmail_sent(db: Session, account: EmailAccount, limit: int = 300) -> int:
     """Import messages from Gmail's Sent label, including mail sent by other clients."""
     from email.utils import getaddresses
