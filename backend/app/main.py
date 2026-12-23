@@ -376,10 +376,10 @@ def accounts(user: User = Depends(current_user), db: Session = Depends(get_db)):
     } for a in rows]
 
 
-def _try_trigger_mailbox_worker() -> bool:
-    """Start the durable Cloud Run worker after a job is committed."""
+def _try_trigger_mailbox_worker(send_only: bool = False) -> bool:
+    """Start the worker for the committed job type; keep email sends isolated."""
     try:
-        return trigger_mailbox_worker()
+        return trigger_mailbox_worker(send_only=send_only)
     except Exception as exc:
         # Never log request bodies, access tokens, mailbox credentials or email content.
         logger.warning(
@@ -1734,7 +1734,7 @@ def send_outbound_draft(
     # mailbox worker. This keeps provider SMTP off free web hosts that block SMTP.
     draft.status = "queued"
     db.commit()
-    worker_triggered = _try_trigger_mailbox_worker()
+    worker_triggered = _try_trigger_mailbox_worker(send_only=True)
     return {
         "status": "queued",
         "worker_triggered": worker_triggered,
@@ -1856,7 +1856,7 @@ def send_draft(
     # mailbox worker. This keeps provider SMTP off free web hosts that block SMTP.
     draft.status = "queued"
     db.commit()
-    worker_triggered = _try_trigger_mailbox_worker()
+    worker_triggered = _try_trigger_mailbox_worker(send_only=True)
     return {
         "status": "queued",
         "worker_triggered": worker_triggered,
@@ -1991,7 +1991,7 @@ def send_forward_draft(
     # it from a runner that supports the provider's SMTP requirements.
     draft.status = "queued"
     db.commit()
-    worker_triggered = _try_trigger_mailbox_worker()
+    worker_triggered = _try_trigger_mailbox_worker(send_only=True)
     return {
         "status": "queued",
         "worker_triggered": worker_triggered,

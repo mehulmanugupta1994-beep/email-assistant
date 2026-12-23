@@ -1005,7 +1005,7 @@ def test_manual_sync_triggers_cloud_worker_after_durable_job_commit(monkeypatch)
     worker_calls = []
     monkeypatch.setattr(
         main_module, "trigger_mailbox_worker",
-        lambda: worker_calls.append("triggered") or True,
+        lambda send_only=False: worker_calls.append(("triggered", send_only)) or True,
     )
     with TestClient(app) as client:
         login(client)
@@ -1027,7 +1027,7 @@ def test_manual_sync_triggers_cloud_worker_after_durable_job_commit(monkeypatch)
         response = client.post(f"/api/sync/{account_id}")
         assert response.status_code == 200
         assert response.json() == {"queued": True, "worker_triggered": True}
-        assert worker_calls == ["triggered"]
+        assert worker_calls == [("triggered", False)]
 
         db = SessionLocal()
         try:
@@ -1042,7 +1042,7 @@ def test_manual_sync_triggers_cloud_worker_after_durable_job_commit(monkeypatch)
 
 
 def test_manual_sync_keeps_queued_job_when_cloud_trigger_is_not_configured(monkeypatch):
-    monkeypatch.setattr(main_module, "trigger_mailbox_worker", lambda: False)
+    monkeypatch.setattr(main_module, "trigger_mailbox_worker", lambda send_only=False: False)
     with TestClient(app) as client:
         login(client)
         db = SessionLocal()

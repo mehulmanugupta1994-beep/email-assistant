@@ -16,8 +16,8 @@ _METADATA_TOKEN_URL = (
 )
 
 
-def trigger_mailbox_worker() -> bool:
-    """Trigger a worker execution; return False if no trigger is configured."""
+def trigger_mailbox_worker(send_only: bool = False) -> bool:
+    """Trigger mailbox sync by default, or an isolated approved-send run."""
     project = settings.cloud_project_id.strip()
     region = settings.cloud_region.strip()
     job = settings.mail_worker_job.strip()
@@ -58,7 +58,7 @@ def trigger_mailbox_worker() -> bool:
     url = f"https://api.github.com/repos/{repository}/actions/workflows/mail-sync.yml/dispatches"
     response = httpx.post(
         url,
-        json={"ref": ref, "inputs": {"send_only": "true"}},
+        json={"ref": ref, "inputs": {"send_only": "true" if send_only else "false"}},
         headers={
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
@@ -67,5 +67,5 @@ def trigger_mailbox_worker() -> bool:
         timeout=12.0,
     )
     if response.status_code != 204:
-        raise RuntimeError(f"GitHub Actions rejected the immediate send trigger (HTTP {response.status_code}).")
+        raise RuntimeError(f"GitHub Actions rejected the immediate worker trigger (HTTP {response.status_code}).")
     return True
