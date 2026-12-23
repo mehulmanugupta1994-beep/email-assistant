@@ -1,7 +1,7 @@
 # Email Assistant — Continuation Handoff
 
-**Last reviewed:** 16 November 2026 (Asia/Kolkata)  
-**Repository:** https://github.com/mehulmanu98-png/email-assistant  
+**Last reviewed:** 23 December 2026 (Asia/Kolkata)  
+**Repository:** https://github.com/mehulmanugupta1994-beep/email-assistant  
 **Default branch:** `main`
 
 This file is the durable handoff for continuing development when a ChatGPT conversation reaches its length limit. The repository specifications remain the source of approved product requirements: `docs/functional-spec.md`, `docs/architecture.md`, and `docs/ui-spec.md`.
@@ -10,14 +10,14 @@ This file is the durable handoff for continuing development when a ChatGPT conve
 
 The PDF uploaded on 16 November 2026 is only a partial export: it contains 26 PDF pages, while the original ChatGPT transcript's printed page numbering reaches 130. The available extract reaches the beginning of the architecture discussion, so decisions made in the remaining pages have not yet been reviewed. Do not describe this as a complete transcript review.
 
-The uploaded extract specifies 08:00, 12:00 and 17:00 IST. The functional specification also records these as the initial review times. The current code has been aligned to those project-specific defaults. The final product specification explicitly disables proactive notifications, so follow-up and task status is displayed inside the dashboard only.
+The initial review slots were 08:00, 12:00 and 17:00 IST. The later implementation decision changed mailbox syncing to every two hours from 08:00 through 20:00 IST (08:00, 10:00, 12:00, 14:00, 16:00, 18:00 and 20:00). The scheduled GitHub Actions workflow checks those slots using UTC cron. Sync Now remains an immediate queued job. The final product specification explicitly disables proactive notifications, so follow-up and task status is displayed inside the dashboard only.
 
 ## Product decisions to preserve
 
 - Private, single-user Email Assistant. Public source code does not mean public mailbox data or a public service.
 - React + TypeScript frontend; FastAPI backend; Neon PostgreSQL for persistent application data.
 - iCloud Mail via IMAP/SMTP and Gmail via Google OAuth/Gmail API.
-- Background mailbox sync is independent of the browser/Mac, with default review times 08:00, 12:00 and 17:00 Asia/Kolkata.
+- Background mailbox sync is independent of the browser/Mac, with scheduled sync slots every two hours from 08:00 through 20:00 Asia/Kolkata.
 - Reply All is the default. From remains the source account. Every send requires approval of the final saved draft. Uncertain sends must never be blindly retried.
 - Forward is a separate saved draft and send flow. It defaults to the source account, includes the original message text, optionally includes original attachments (25 MB aggregate limit), sends outside the source thread and requires explicit approval. Provider acceptance does not prove final delivery.
 - Opening an email detail may mark that exact provider copy read only after provider confirmation. Background sync and hidden-original viewing must not silently change read state.
@@ -43,9 +43,9 @@ The uploaded extract specifies 08:00, 12:00 and 17:00 IST. The functional specif
 - New outbound composer with mandatory From account selection, internal draft persistence, final send approval and uncertain-send protection.
 - Separate forward draft persistence, editing, optional source-attachment inclusion, source-account locking, explicit approval and uncertain-send protection; Gmail forward MIME has a regression test to ensure it does not reuse the original thread ID.
 - Neon-backed sync jobs, retry/backoff, stale-job recovery and singleton worker lease.
-- Cloud Run deployment script, one-shot Cloud Run Job and Cloud Scheduler setup.
+- Cloud Run deployment script, one-shot Cloud Run Job and Cloud Scheduler setup (prepared, not deployed or verified).
 - Manual Sync Now and first account import commit durable sync jobs and request immediate Cloud Run worker execution using the dashboard runtime service identity; the 15-minute Scheduler trigger remains the fallback.
-- The 15-minute Cloud Scheduler cadence is intentionally a worker wake-up/recovery interval, not an email-review interval. The worker syncs only at the saved 08:00, 12:00 and 17:00 IST slots, drains queued manual work and performs bounded retry/stale-job recovery.
+- The 15-minute Cloud Scheduler cadence is intentionally a worker wake-up/recovery interval, not an email-review interval. The worker syncs only at the saved two-hour slots from 08:00 through 20:00 IST, drains queued manual work and performs bounded retry/stale-job recovery.
 - Follow-ups API plus the dashboard filters and controls: All, Action Required, Awaiting Response, overdue state, open linked source email, manual creation from the Follow-ups page or selected email, edit, snooze, mark complete and remove tracking item without changing the email.
 - Original attachment listing, source-provider view/download and safe MIME handling, with an integration test confirming attachment viewing does not mark the email read.
 - Separate Forward drafts, optional source attachments up to the configured limit, source-account locking, explicit approval and uncertain-send protection.
@@ -58,8 +58,16 @@ The uploaded extract specifies 08:00, 12:00 and 17:00 IST. The functional specif
 
 - AI current-message and entire-thread summaries, AI-generated reply drafting, Ask a Question responses, automatic priority assessment, automatic follow-up extraction/updates, attachment-content analysis, and delegated AI task execution.
 - The Apple Shortcut itself has not been installed/enrolled and tested against a live Mac/iPhone; the server-side command queue alone does not create native Apple Notes or Reminders.
-- Live production deployment and real-provider acceptance testing remain pending.
+- A Render web service is deployed and serving the application at https://email-assistant-mehul.onrender.com. Its latest verified deployment is commit `5659caf7774aa534114ed2ca551da3213d8bb162` (23 December 2026). Render is on the free plan; this is not a verified Google Cloud Run deployment. Real-provider acceptance still requires user-led test actions.
 - Do not describe any of these pending capabilities as working features until the relevant approval, device/account setup, implementation and tests are complete.
+
+## Verified production status — 23 December 2026
+
+- Render service `email-assistant-mehul` is live at https://email-assistant-mehul.onrender.com, connected to the repository's `main` branch. The latest checked live deployment is commit `5659caf7774aa534114ed2ca551da3213d8bb162`.
+- GitHub Actions CI passed on that main commit. The scheduled mailbox worker also completed an iCloud sync job successfully on 23 December 2026.
+- Gmail OAuth client ID and secret were absent from the scheduled worker environment at the last inspection. iCloud worker execution remains available; Gmail OAuth refresh requires owner configuration if Gmail is needed.
+- AI enrichment is not approved for private email content. The scheduled workflow must keep Gemini background summaries, Groq and Cloudflare disabled until the user explicitly approves a compliant provider/data-processing arrangement. Provider credentials alone do not constitute consent.
+- Gmail and iCloud restore-to-Inbox reconciliation changes are merged and CI-tested. Live provider acceptance remains separate from unit/integration test coverage.
 
 ## Important AI integration and licensing blocker
 
