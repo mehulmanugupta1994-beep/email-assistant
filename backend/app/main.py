@@ -44,6 +44,7 @@ from .cloud_jobs import trigger_mailbox_worker
 
 logger = logging.getLogger("email-assistant-api")
 from .thread_retrieval import load_provider_thread
+from .ai_consent import email_ai_consent_enabled, require_email_ai_consent
 
 app = FastAPI(title=settings.app_name, version="0.2.0")
 app.add_middleware(
@@ -342,7 +343,10 @@ def get_user_settings(user: User = Depends(current_user), db: Session = Depends(
             db.refresh(item)
     return {
         "sync_times": item.sync_times, "timezone": item.timezone,
-        "ai_processing_enabled": False, "notifications_enabled": False
+        "ai_processing_enabled": bool(item.gemini_email_processing_enabled or item.external_ai_email_processing_enabled),
+        "gemini_email_processing_enabled": bool(item.gemini_email_processing_enabled),
+        "external_ai_email_processing_enabled": bool(item.external_ai_email_processing_enabled),
+        "notifications_enabled": False
     }
 
 @app.patch("/api/settings")
@@ -364,10 +368,17 @@ def update_user_settings(data: UserSettingsPatchIn, user: User = Depends(current
         db.add(item)
     item.sync_times = times
     item.timezone = data.timezone
+    if data.gemini_email_processing_enabled is not None:
+        item.gemini_email_processing_enabled = data.gemini_email_processing_enabled
+    if data.external_ai_email_processing_enabled is not None:
+        item.external_ai_email_processing_enabled = data.external_ai_email_processing_enabled
     db.commit()
     return {
         "sync_times": item.sync_times, "timezone": item.timezone,
-        "ai_processing_enabled": False, "notifications_enabled": False
+        "ai_processing_enabled": bool(item.gemini_email_processing_enabled or item.external_ai_email_processing_enabled),
+        "gemini_email_processing_enabled": bool(item.gemini_email_processing_enabled),
+        "external_ai_email_processing_enabled": bool(item.external_ai_email_processing_enabled),
+        "notifications_enabled": False
     }
 
 @app.get("/api/accounts")
@@ -600,7 +611,7 @@ def messages(
         sender_filter = ""
         after_date = ""
         before_date = ""
-        if settings.gemini_api_key and folder == "inbox":
+        if settings.gemini_api_key and folder == "inbox" and email_ai_consent_enabled(db, user.id, "gemini"):
             try:
                 parsed = httpx.post(
                     "https://generativelanguage.googleapis.com/v1beta/interactions",
@@ -792,6 +803,7 @@ def message_thread(
 @app.post("/api/messages/{message_id}/ai-assist")
 def email_ai_assist(message_id: int, data: EmailAIAssistIn,
                     user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_email_ai_consent(db, user.id, "gemini")
     if not settings.gemini_api_key:
         raise HTTPException(503, "Gemini API key is not configured. Add GEMINI_API_KEY to the service environment to enable AI.")
     source = db.scalar(select(EmailMessage).where(
@@ -940,6 +952,8 @@ def summarize_message_attachments(
     message_id: int, data: AttachmentSummaryIn,
     user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
+    # Check consent before fetching or extracting any attachment bytes.
+    require_email_ai_consent(db, user.id, "gemini")
     if not settings.gemini_api_key:
         raise HTTPException(503, "Gemini API key is not configured.")
     row = db.scalar(select(EmailMessage).where(
