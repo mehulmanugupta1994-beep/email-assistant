@@ -258,6 +258,11 @@ def enrich_synced_messages(db, account: EmailAccount, batch_size: int = 20) -> d
             user_settings = db.scalar(select(UserSettings).where(UserSettings.user_id == account.user_id).execution_options(populate_existing=True))
             allow_gemini = bool(user_settings and user_settings.gemini_email_processing_enabled)
             allow_external = bool(user_settings and user_settings.external_ai_email_processing_enabled)
+            has_gemini = bool(allow_gemini and settings.gemini_api_key and settings.gemini_background_summaries_enabled)
+            has_external = bool(allow_external and settings.email_external_provider_fallback_enabled and enabled_external_providers())
+            if not has_gemini and not has_external:
+                log.info("Stopping mailbox enrichment after AI permission or provider switch was disabled for user_id=%s", account.user_id)
+                break
             result, provider_used = _generate_text(prompt, allow_gemini=allow_gemini, allow_external=allow_external)
             log.info("Generated email summary using provider=%s for message_id=%s", provider_used, row.id)
             if not row.current_summary:
