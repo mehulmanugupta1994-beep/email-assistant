@@ -257,6 +257,67 @@ def sync_icloud_trash(db: Session, account: EmailAccount, days: int = 90) -> int
             pass
 
 
+
+def sync_icloud_restored(db: Session, account: EmailAccount, days: int = 90, limit: int = 200) -> int:
+    """Find locally trashed messages that have since reappeared in iCloud Inbox.
+
+    iCloud does not expose a stable global search endpoint, so inspect a bounded
+    set of known Message-IDs against the current Inbox. Synthetic UID identities
+    are skipped because they cannot safely be resolved by Message-ID.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    candidates = db.scalars(
+        select(StoredMessage)
+        .where(
+            StoredMessage.account_id == account.id,
+            StoredMessage.is_trashed.is_(True),
+            StoredMessage.received_at >= cutoff,
+        )
+        .order_by(StoredMessage.received_at.desc())
+        .limit(max(1, min(limit, 500)))
+    ).all()
+    if not candidates:
+        return 0
+    client, _ = _connect(account)
+    changed = 0
+    try:
+        status, _ = client.select("INBOX", readonly=True)
+        if status != "OK":
+            raise RuntimeError("iCloud Inbox could not be opened for restore reconciliation.")
+        for existing in candidates:
+            message_id = (existing.provider_message_id or "").strip()
+            if not message_id or message_id.startswith("icloud-"):
+                continue
+            latest_trash_job = db.scalar(
+                select(EmailActionJob)
+                .where(
+                    EmailActionJob.message_id == existing.id,
+                    EmailActionJob.action == "trash",
+                )
+                .order_by(EmailActionJob.id.desc())
+                .limit(1)
+            )
+            if latest_trash_job and latest_trash_job.status in {"queued", "running"}:
+                continue
+            clean = message_id.replace('"', "")
+            status, data = client.uid("SEARCH", None, "HEADER", "Message-ID", '"' + clean + '"')
+            if status != "OK":
+                raise RuntimeError("iCloud Inbox restore search failed.")
+            uids = (data[0] or b"").split() if data else []
+            if not uids:
+                continue
+            is_read = _icloud_seen_flag(client, uids[-1])
+            existing.is_trashed = False
+            existing.is_read = is_read
+            changed += 1
+        db.commit()
+        return changed
+    finally:
+        try:
+            client.logout()
+        except Exception:
+            pass
+
 def sync_icloud_sent(db: Session, account: EmailAccount, limit: int = 300) -> int:
     """Import messages sent outside the assistant from iCloud's Sent Messages folder."""
     from email.utils import getaddresses

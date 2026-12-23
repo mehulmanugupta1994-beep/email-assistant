@@ -11,7 +11,7 @@ from sqlalchemy import select, or_, delete, update
 from sqlalchemy.exc import IntegrityError
 from .db import SessionLocal, init_db
 from .models import SyncJob, EmailAccount, ScheduleRun, UserSettings, WorkerLease, ReplyDraft, ForwardDraft, OutboundDraft, EmailMessage, ActivityLog, EmailOpenTracking
-from .providers import sync_icloud, sync_icloud_sent, sync_icloud_trash, send_icloud, send_icloud_forward
+from .providers import sync_icloud, sync_icloud_sent, sync_icloud_trash, sync_icloud_restored, send_icloud, send_icloud_forward
 from .gmail import sync_gmail, sync_gmail_sent, sync_gmail_trash, sync_gmail_restored, send_gmail, send_gmail_forward
 from .conversation_sync import append_linked_email_messages
 from .config import settings
@@ -256,7 +256,7 @@ def run_once() -> bool:
             if account.provider == "icloud":
                 count = sync_icloud(db, account)
                 trash_count = sync_icloud_trash(db, account)
-                restored_count = 0
+                restored_count = sync_icloud_restored(db, account)
                 sent_count = sync_icloud_sent(db, account)
             elif account.provider == "gmail":
                 count = sync_gmail(db, account, settings.max_messages_per_sync)

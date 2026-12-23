@@ -169,3 +169,78 @@ def test_icloud_seen_flag_missing_metadata_is_not_treated_as_unread():
         def uid(self, *args): return "OK", [(b"17 (UID 17)",)]
     with pytest.raises(RuntimeError, match="did not return FLAGS"):
         _icloud_seen_flag(FakeFlagsIMAP(), b"17")
+
+
+def test_sync_icloud_restored_reconciles_only_messages_back_in_inbox(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, EmailMessage
+    from app import providers
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+    user = User(email="icloud-restore-check@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id, provider="icloud", email="owner@example.test",
+        encrypted_secret="unused", connection_status="connected",
+    )
+    db.add(account)
+    db.flush()
+    now = datetime.now(timezone.utc)
+    restored = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="<restored@example.test>",
+        thread_key="thread-1", sender="sender@example.test", subject="Restored",
+        received_at=now - timedelta(days=20), is_trashed=True, is_read=False,
+    )
+    absent = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="<absent@example.test>",
+        thread_key="thread-2", sender="sender@example.test", subject="Still deleted",
+        received_at=now - timedelta(days=10), is_trashed=True, is_read=False,
+    )
+    synthetic = EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="icloud-uidv-12-42",
+        thread_key="thread-3", sender="sender@example.test", subject="Synthetic identity",
+        received_at=now - timedelta(days=5), is_trashed=True, is_read=False,
+    )
+    db.add_all([restored, absent, synthetic])
+    db.commit()
+
+    class FakeRestoreIMAP:
+        def __init__(self): self.calls = []
+        def select(self, mailbox, readonly=True):
+            assert mailbox == "INBOX" and readonly is True
+            return "OK", [b"2"]
+        def uid(self, *args):
+            self.calls.append(args)
+            if args[0] == "SEARCH":
+                return ("OK", [b"101"] if "restored@example.test" in args[-1] else [b""])
+            if args[0] == "FETCH":
+                return "OK", [(b"101 (UID 101 FLAGS (\\Seen))",)]
+            raise AssertionError(args)
+        def logout(self): return "BYE"
+
+    fake = FakeRestoreIMAP()
+    monkeypatch.setattr(providers, "_connect", lambda account: (fake, "unused"))
+    assert providers.sync_icloud_restored(db, account) == 1
+    db.refresh(restored)
+    db.refresh(absent)
+    db.refresh(synthetic)
+    assert restored.is_trashed is False
+    assert restored.is_read is True
+    assert absent.is_trashed is True
+    assert synthetic.is_trashed is True
+    assert len([call for call in fake.calls if call[0] == "SEARCH"]) == 2
+
+    db.close()
+    engine.dispose()
