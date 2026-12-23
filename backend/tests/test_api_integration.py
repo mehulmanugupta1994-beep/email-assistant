@@ -47,6 +47,28 @@ def test_health_reports_missing_gemini_key_without_provider_probe(monkeypatch):
         assert payload["ai_status_message"] == "Gemini API key is not configured."
 
 
+
+def test_health_reports_provider_setup_flags_without_exposing_credentials(monkeypatch):
+    monkeypatch.setattr(main_module.settings, "github_worker_token", "")
+    monkeypatch.setattr(main_module.settings, "google_client_id", "client-id-placeholder")
+    monkeypatch.setattr(main_module.settings, "google_client_secret", "")
+    with TestClient(app) as client:
+        payload = client.get("/api/health").json()
+        assert payload["immediate_worker_dispatch_configured"] is False
+        assert payload["gmail_oauth_configured"] is False
+        assert "github_worker_token" not in payload
+        assert "google_client_secret" not in payload
+
+    monkeypatch.setattr(main_module.settings, "github_worker_token", "token-placeholder")
+    monkeypatch.setattr(main_module.settings, "google_client_secret", "secret-placeholder")
+    with TestClient(app) as client:
+        payload = client.get("/api/health").json()
+        assert payload["immediate_worker_dispatch_configured"] is True
+        assert payload["gmail_oauth_configured"] is True
+        assert "token-placeholder" not in str(payload)
+        assert "secret-placeholder" not in str(payload)
+
+
 def test_dashboard_health_login_and_editable_sync_schedule():
     with TestClient(app) as client:
         health = client.get("/api/health")

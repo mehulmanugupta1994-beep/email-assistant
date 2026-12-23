@@ -194,6 +194,9 @@ def health(db: Session = Depends(get_db)):
         ),
         "background_summaries_enabled": bool(settings.gemini_api_key and settings.gemini_background_summaries_enabled),
         "scheduled_mailbox_sync": True,
+        # Report only presence/absence; never expose credential values in health output.
+        "immediate_worker_dispatch_configured": bool(settings.github_worker_token),
+        "gmail_oauth_configured": bool(settings.google_client_id and settings.google_client_secret),
         "notifications": False
     }
 
