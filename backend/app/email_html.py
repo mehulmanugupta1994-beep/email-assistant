@@ -15,6 +15,7 @@ _ALLOWED_TAGS = {
     "th", "thead", "tr", "u", "ul",
 }
 _VOID_TAGS = {"br", "hr", "img", "col"}
+_VOID_BLOCKED_TAGS = {"embed", "input"}
 _BLOCKED_CONTENT = {"script", "style", "iframe", "object", "embed", "form", "input",
                     "button", "textarea", "select", "option", "svg", "math", "video",
                     "audio", "canvas", "template"}
@@ -66,17 +67,19 @@ class _EmailHTMLSanitizer(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=False)
         self.output: list[str] = []
-        self.blocked_depth = 0
+        self.blocked_tags: list[str] = []
         self.open_tags: list[str] = []
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
-        if self.blocked_depth:
+        if self.blocked_tags:
             if tag in _BLOCKED_CONTENT:
-                self.blocked_depth += 1
+                if tag not in _VOID_BLOCKED_TAGS:
+                    self.blocked_tags.append(tag)
             return
         if tag in _BLOCKED_CONTENT:
-            self.blocked_depth = 1
+            if tag not in _VOID_BLOCKED_TAGS:
+                self.blocked_tags.append(tag)
             return
         if tag not in _ALLOWED_TAGS:
             return
@@ -117,9 +120,11 @@ class _EmailHTMLSanitizer(HTMLParser):
 
     def handle_endtag(self, tag):
         tag = tag.lower()
-        if self.blocked_depth:
-            if tag in _BLOCKED_CONTENT:
-                self.blocked_depth -= 1
+        if self.blocked_tags:
+            # Only a matching top-of-stack close ends a blocked element. A
+            # mismatched close is malformed input; keep suppressing content.
+            if tag == self.blocked_tags[-1]:
+                self.blocked_tags.pop()
             return
         if tag not in self._allowed_open_tags():
             return
@@ -135,15 +140,15 @@ class _EmailHTMLSanitizer(HTMLParser):
         return set(self.open_tags)
 
     def handle_data(self, data):
-        if not self.blocked_depth:
+        if not self.blocked_tags:
             self.output.append(escape(data, quote=False))
 
     def handle_entityref(self, name):
-        if not self.blocked_depth:
+        if not self.blocked_tags:
             self.output.append(f"&{name};")
 
     def handle_charref(self, name):
-        if not self.blocked_depth:
+        if not self.blocked_tags:
             self.output.append(f"&#{name};")
 
     def handle_comment(self, data):
@@ -172,22 +177,30 @@ class _TextExtractor(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self.skip_depth = 0
+        self.skip_tags: list[str] = []
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() in _BLOCKED_CONTENT:
-            self.skip_depth += 1
-        elif not self.skip_depth and tag.lower() in {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "hr"}:
+        tag = tag.lower()
+        if self.skip_tags:
+            if tag in _BLOCKED_CONTENT:
+                if tag not in _VOID_BLOCKED_TAGS:
+                    self.skip_tags.append(tag)
+        elif tag in _BLOCKED_CONTENT:
+            if tag not in _VOID_BLOCKED_TAGS:
+                self.skip_tags.append(tag)
+        elif tag in {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "hr"}:
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
-        if tag.lower() in _BLOCKED_CONTENT and self.skip_depth:
-            self.skip_depth -= 1
-        elif not self.skip_depth and tag.lower() in {"p", "div", "tr", "li", "h1", "h2", "h3"}:
+        tag = tag.lower()
+        if self.skip_tags:
+            if tag == self.skip_tags[-1]:
+                self.skip_tags.pop()
+        elif tag in {"p", "div", "tr", "li", "h1", "h2", "h3"}:
             self.parts.append("\n")
 
     def handle_data(self, data):
-        if not self.skip_depth:
+        if not self.skip_tags:
             self.parts.append(data)
 
 
