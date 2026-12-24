@@ -1,6 +1,6 @@
 # Delivery checklist — Email Assistant
 
-Status verified on 23 December 2026. CI passing does not prove live provider acceptance or Google Cloud deployment.
+Status verified on 24 December 2026. CI passing does not prove live provider acceptance or Google Cloud deployment.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -26,7 +26,7 @@ Status verified on 23 December 2026. CI passing does not prove live provider acc
 | Bounded worker retries and stale-job recovery | Built | Retries at 5/10-minute intervals; requeues interrupted jobs. |
 | Singleton background worker lease | Built | Neon-backed 20-minute lease prevents overlapping Cloud Run Job runs and expires after interrupted execution. |
 | Sync job visibility in dashboard | Built | Recent job activity shown under Accounts & Settings. |
-| Render dashboard/API deployment | Live | Render service `email-assistant-mehul` is live on the free plan; latest verified deployment commit `4ef031c2ebf73c078066d0abbdcab7ac49637e49` (23 Dec 2026). |\n| Cloud Run dashboard/API deployment | Prepared | Deployment script includes dashboard and database-backed health checks. Google Cloud project, billing, deployment and worker IAM are not verified; do not describe Cloud Run as live. |
+| Render dashboard/API deployment | Live | Render service `email-assistant-mehul` is live on the free plan; latest verified deployment commit `175c83ef6e8a668d830bc37149f65db458fbef5b` (24 Dec 2026); the subsequent README documentation commit `f3dd1337220e762c0dfc2ae7f65bdacba3aebe5e` is currently being deployed. |\n| Cloud Run dashboard/API deployment | Prepared | Deployment script includes dashboard and database-backed health checks. Google Cloud project, billing, deployment and worker IAM are not verified; do not describe Cloud Run as live. |
 | Cloud Run one-shot worker job | Prepared | Uses same container image and Neon/field-key secrets. Runtime service identity and scheduler identity each receive job-scoped run invoker permission. |
 | Immediate manual worker trigger | Code prepared; live trigger pending | Sync Now and first account sync commit durable jobs and attempt the configured Cloud Run worker trigger. Cloud Run is not deployed/verified; scheduled GitHub Actions runs currently provide the verified background worker execution. |
 | Scheduled mailbox worker | Live and verified | GitHub Actions cron checks the seven configured slots every two hours from 08:00 through 20:00 IST. A 23 Dec run completed an iCloud sync job successfully. |\n| Cloud Scheduler background trigger | Prepared, not deployed | The Cloud Run alternative includes a 15-minute worker wake-up, but is not the current production scheduler. |
@@ -34,6 +34,7 @@ Status verified on 23 December 2026. CI passing does not prove live provider acc
 | Per-email card actions | Built in main | Each email card has its own View Original, Prepare Reply, Read/Unread, Delete, Block Sender, Summarise Entire Thread and Ask a Question controls. AI actions report the approval blocker without returning fabricated output. |
 | Provider-confirmed read and unread | Built in main | Both directions update iCloud/Gmail first; local state changes only after provider confirmation. |
 | No notifications | Built | No proactive notification delivery in current implementation. |
+| Per-user AI email-processing consent | Built in main | PR #81 adds separate persisted, default-off Gemini and external-provider permissions; missing settings fail closed and processing checks consent before private email transmission. |
 | AI summaries/replies/task execution | Blocked pending approval | ChatGPT Go can be eligible in participating commercial apps, but this app has no commercial SIWC approval. Official open-source DevKit is noncommercial and is not used for business email processing. No API/credits fallback. |
 | Attachments | Partially built | Original attachments can be listed, viewed and downloaded from the provider. AI extraction/analysis and Office-format previews are not implemented. |
 | Apple Notes/Reminders | Queue and device APIs built; Shortcut runbook added; live acceptance pending | Device enrolment, command queue, polling, leases, idempotency and result receipts are implemented. `docs/apple-shortcuts-setup.md` now gives the enrollment and queue-runner recipe. A private Shortcut must still be created/run on an enrolled Mac/iPhone and verified with a real Note and Reminder. |
@@ -54,13 +55,17 @@ Status verified on 23 December 2026. CI passing does not prove live provider acc
 7. Check that emails appear, read/Trash actions update the provider, and a test reply reaches a mailbox you control.
 8. Review Google Cloud billing and Neon usage after initial operation. Free allowances are limits, not an assurance of zero cost.
 
-Render deployment is verified, but Google Cloud Run deployment and live provider acceptance remain pending. The scheduled worker completed an iCloud sync job on 23 December 2026; full acceptance of read/unread, Trash, restore, thread retrieval and sending still requires a controlled user-led test.
+Render deployment is verified, but Google Cloud Run deployment and live provider acceptance remain pending. The scheduled worker workflow completed successfully on 24 December 2026; its run status does not by itself prove a fresh mailbox import occurred in that particular run. full acceptance of read/unread, Trash, restore, thread retrieval and sending still requires a controlled user-led test.
 
 
-## Additional completion notes (23 December 2026)
+## Additional completion notes (24 December 2026)
 
 - Added the private Apple Shortcuts enrollment/queue-runner guide at `docs/apple-shortcuts-setup.md`; the UI's existing setup-guide link now resolves to a real file.
 - Added encrypted logical backup and guarded restore scripts. The scripts use a temporary permission-restricted `.pgpass` file so the database password is not passed as a process argument; the backup passphrase is prompted interactively.
 - CI now runs `bash -n` against both backup/restore scripts. A passing shell syntax check does not prove a live backup/restore works.
 - Neon production database was inspected read-only: database `neondb`, PostgreSQL 18.7, current size approximately 9.0 MiB. This is a point-in-time size check, not a backup.
 - Render service is configured on the Free plan. No Google Cloud resources or paid services were created.
+
+- Updated `README.md` to remove stale five-minute/three-slot worker instructions and align the documented schedule with the seven two-hour IST slots.
+- Documented the two independent, default-off private-email AI consent controls and clarified that global provider switches remain additional gates.
+- Corrected the README's production worker/Render description and clarified that passing tests do not establish live mailbox acceptance.
