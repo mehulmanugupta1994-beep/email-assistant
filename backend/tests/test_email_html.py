@@ -85,4 +85,4 @@ def test_void_blocked_tags_do_not_hide_the_remainder_of_the_email():
 
 def test_text_fallback_skips_void_blocked_tags_without_hiding_following_text():
     source = "<p>before</p><input><p>after input</p><embed><p>after embed</p>"
-    assert html_to_text(source) == "before\\nafter input\\nafter embed"
+    assert html_to_text(source) == "before\nafter input\nafter embed"
