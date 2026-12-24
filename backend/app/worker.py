@@ -470,6 +470,22 @@ def _scheduled_sync_details(slot: str, timezone_name: str) -> str:
     )
 
 
+def _claim_schedule_run(db, run_key: str) -> bool:
+    """Atomically claim a schedule occurrence without poisoning the outer transaction.
+
+    The pre-check in schedule_due_syncs is only an optimisation: two independent
+    schedulers can both observe a missing key. The unique constraint is the
+    authority, and a savepoint lets the losing scheduler continue safely.
+    """
+    try:
+        with db.begin_nested():
+            db.add(ScheduleRun(run_key=run_key))
+            db.flush()
+        return True
+    except IntegrityError:
+        return False
+
+
 def schedule_due_syncs() -> int:
     # Mailbox synchronisation only; AI review and notifications are deliberately disabled.
     db = SessionLocal()
@@ -496,7 +512,8 @@ def schedule_due_syncs() -> int:
                 key = f"{user_id}:{slot_date}:{slot}"
                 if db.scalar(select(ScheduleRun.id).where(ScheduleRun.run_key == key)):
                     continue
-                db.add(ScheduleRun(run_key=key))
+                if not _claim_schedule_run(db, key):
+                    continue
                 accounts = db.scalars(select(EmailAccount).where(
                     EmailAccount.user_id == user_id,
                     EmailAccount.connection_status != "disconnected"
