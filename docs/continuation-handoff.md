@@ -1,23 +1,31 @@
 # Email Assistant — Continuation Handoff
 
-**Last reviewed:** 23 December 2026 (Asia/Kolkata)  
+**Last reviewed:** 24 December 2026 (Asia/Kolkata)  
 **Repository:** https://github.com/mehulmanugupta1994-beep/email-assistant  
 **Default branch:** `main`
 
 This file is the durable handoff for continuing development when a ChatGPT conversation reaches its length limit. The repository specifications remain the source of approved product requirements: `docs/functional-spec.md`, `docs/architecture.md`, and `docs/ui-spec.md`.
 
-## Transcript coverage note
+## Latest verified checkpoint — 24 December 2026
 
-The PDF uploaded on 16 November 2026 is only a partial export: it contains 26 PDF pages, while the original ChatGPT transcript's printed page numbering reaches 130. The available extract reaches the beginning of the architecture discussion, so decisions made in the remaining pages have not yet been reviewed. Do not describe this as a complete transcript review.
+This section supersedes older deployment and commit references elsewhere in this handoff. Historical sections below are retained for context.
 
-The initial review slots were 08:00, 12:00 and 17:00 IST. The later implementation decision changed mailbox syncing to every two hours from 08:00 through 20:00 IST (08:00, 10:00, 12:00, 14:00, 16:00, 18:00 and 20:00). The scheduled GitHub Actions workflow checks those slots using UTC cron. Sync Now remains an immediate queued job. The final product specification explicitly disables proactive notifications, so follow-up and task status is displayed inside the dashboard only.
+- Latest `main` commit: `5de735f156e5162c803af014937f6f1a34747c4c`, merged 23 December 2026. It includes PR #81, “Add per-user consent controls for private email AI”.
+- PR #81 is merged. It adds two independent, persisted, default-off user permissions: Gemini processing of private email and external AI provider processing of private email. Missing settings fail closed. The backend checks consent for direct email assistance, attachment extraction/summarisation, mailbox natural-language search, linked conversations and scheduled background enrichment. Global provider flags remain additional restrictions. Existing approval-before-send behavior is unchanged.
+- Render service `email-assistant-mehul` is live at https://email-assistant-mehul.onrender.com. The service is connected to this repository's `main` branch and automatically deploys commits. The latest deployment is `dep-dcm45frl550s73cb902g`, status `live`, built from `5de735f156e5162c803af014937f6f1a34747c4c` on 23 December 2026. Render service remains on the Free plan.
+- Render event history reports successful build and deployment for that commit. The service health check path is `/api/health`; Render logs show repeated HTTP 200 health-check responses after deployment.
+- GitHub Actions scheduled mailbox-sync run #238 (run ID `51498727401`) on 24 December 2026 completed successfully against the latest main commit. Its scheduled-slot/job-processing step succeeded. This workflow result alone is not evidence that a new mailbox import occurred during that particular run.
+- The Render service's environment-variable name list currently does not include `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`. The direct GitHub Actions dispatch path therefore remains unavailable until the owner adds the fine-grained GitHub token directly in Render Environment. Required token permission: Actions: Read and write, scoped only to this repository. Never paste it into chat, Git, issues or logs.
+- Gmail OAuth remains unconfigured in the Render service because the Google OAuth client ID and secret are absent. Configure the OAuth Web client and callback URI in Render and the corresponding GitHub Actions secrets before treating Gmail OAuth refresh as production-ready. iCloud remains the active provider path.
+- PR #79 (“Update handoff with latest retry reliability deployment”) remains open and contains an older documentation-only checkpoint. Its status is superseded by this updated handoff; do not merge it as-is.
+- No mailbox contents were accessed and no email was sent during this repository/deployment inspection.
 
 ## Product decisions to preserve
 
 - Private, single-user Email Assistant. Public source code does not mean public mailbox data or a public service.
 - React + TypeScript frontend; FastAPI backend; Neon PostgreSQL for persistent application data.
 - iCloud Mail via IMAP/SMTP and Gmail via Google OAuth/Gmail API.
-- Background mailbox sync is independent of the browser/Mac, with scheduled sync slots every two hours from 08:00 through 20:00 Asia/Kolkata.
+- Background mailbox sync is independent of the browser/Mac, with scheduled sync slots every two hours from 08:00 through 20:00 Asia/Kolkata (08:00, 10:00, 12:00, 14:00, 16:00, 18:00 and 20:00).
 - Reply All is the default. From remains the source account. Every send requires approval of the final saved draft. Uncertain sends must never be blindly retried.
 - Forward is a separate saved draft and send flow. It defaults to the source account, includes the original message text, optionally includes original attachments (25 MB aggregate limit), sends outside the source thread and requires explicit approval. Provider acceptance does not prove final delivery.
 - Opening an email detail may mark that exact provider copy read only after provider confirmation. Background sync and hidden-original viewing must not silently change read state.
@@ -46,54 +54,42 @@ The initial review slots were 08:00, 12:00 and 17:00 IST. The later implementati
 - Cloud Run deployment script, one-shot Cloud Run Job and Cloud Scheduler setup (prepared, not deployed or verified).
 - Manual Sync Now and first account import commit durable sync jobs and request immediate Cloud Run worker execution using the dashboard runtime service identity; the 15-minute Scheduler trigger remains the fallback.
 - The 15-minute Cloud Scheduler cadence is intentionally a worker wake-up/recovery interval, not an email-review interval. The worker syncs only at the saved two-hour slots from 08:00 through 20:00 IST, drains queued manual work and performs bounded retry/stale-job recovery.
-- Follow-ups API plus the dashboard filters and controls: All, Action Required, Awaiting Response, overdue state, open linked source email, manual creation from the Follow-ups page or selected email, edit, snooze, mark complete and remove tracking item without changing the email.
+- Follow-ups API plus dashboard filters and controls: All, Action Required, Awaiting Response, overdue state, open linked source email, manual creation from the Follow-ups page or selected email, edit, snooze, mark complete and remove tracking item without changing the email.
 - Original attachment listing, source-provider view/download and safe MIME handling, with an integration test confirming attachment viewing does not mark the email read.
-- Separate Forward drafts, optional source attachments up to the configured limit, source-account locking, explicit approval and uncertain-send protection.
 - App-managed email-thread linking with one-time history backfill, per-message deduplication, automatic append on subsequent mailbox syncs, and unlink/relink history retention.
 - Apple Notes/Reminders device enrolment and command queue, including idempotency, device polling/leases and completion receipts.
 - Initial authentication hardening: persistent lockout after five failed attempts for 15 minutes, plus production Origin validation for browser state-changing requests; Apple Shortcut token routes retain separate device-token authentication.
-- Each inbox email card has individual action buttons. Provider-confirmed Mark as Read/Unread, Trash after confirmation, Prepare Reply, and app-only sender blocking are wired. The AI-only card actions show the pending commercial approval status without fabricating an answer.
+- Per-user AI consent controls merged in PR #81. Gemini and external-provider permissions are separate, persisted, default off, and checked before private email content is processed. Provider credentials or global feature flags do not override the user's explicit consent.
+- Worker retry ownership fix merged in PR #78: a worker returns after requeueing so the database-claiming dispatcher owns subsequent attempts, preventing concurrent duplicate provider calls.
 
 ### Intentionally not active yet
 
-- AI current-message and entire-thread summaries, AI-generated reply drafting, Ask a Question responses, automatic priority assessment, automatic follow-up extraction/updates, attachment-content analysis, and delegated AI task execution.
+- AI current-message and entire-thread summaries, AI-generated reply drafting, Ask a Question responses, automatic priority assessment, automatic follow-up extraction/updates, attachment-content analysis, and delegated AI task execution remain blocked pending a compliant, approved commercial integration and explicit user consent.
+- Even with the new per-user switches, global Gemini/background and external-provider flags are additional gates. Do not enable AI processing or send private email content to a provider merely because a key is configured.
 - The Apple Shortcut itself has not been installed/enrolled and tested against a live Mac/iPhone; the server-side command queue alone does not create native Apple Notes or Reminders.
-- A Render web service is deployed and serving the application at https://email-assistant-mehul.onrender.com. Its latest verified deployment is commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` (23 December 2026; deployment `dep-dclqee8ae00c73agm1ag`, status `live`). Render is on the free plan; this is not a verified Google Cloud Run deployment. Real-provider acceptance still requires user-led test actions.
-- Do not describe any of these pending capabilities as working features until the relevant approval, device/account setup, implementation and tests are complete.
+- Google Cloud Run dashboard/API, one-shot worker and Cloud Scheduler are prepared but not deployed or verified. Render is the live web application deployment.
+- Real-provider acceptance of read/unread, Trash, full thread retrieval, reply, forward and outbound sending still requires a controlled user-led test with a non-critical mailbox.
+- Attachment AI extraction/analysis and Office-format previews are not implemented.
 
-## Verified production status — 23 December 2026
+## Production and worker configuration
 
-- Render service `email-assistant-mehul` is live at https://email-assistant-mehul.onrender.com, connected to the repository's `main` branch. The latest checked live deployment is commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` (deployment `dep-dclqee8ae00c73agm1ag`).
-- GitHub Actions CI passed on that main commit. The scheduled mailbox worker also completed an iCloud sync job successfully on 23 December 2026.
-- Render environment inspection on 23 December 2026 showed no `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`. The immediate GitHub Actions dispatch path is implemented in `backend/app/cloud_jobs.py`, but cannot be activated until the owner adds a fine-grained GitHub token with Actions: Read and write access for this repository directly in Render Environment. Do not share the token in chat or source control. The scheduled GitHub Actions workflow remains the fallback. Gmail OAuth client credentials are also missing from the Render web service and scheduled worker environment; Gmail OAuth refresh cannot be considered production-ready until the owner configures both credentials in the required environments. iCloud worker execution remains available.
-- AI enrichment is not approved for private email content. The scheduled workflow must keep Gemini background summaries, Groq and Cloudflare disabled until the user explicitly approves a compliant provider/data-processing arrangement. Provider credentials alone do not constitute consent.
-- Gmail and iCloud restore-to-Inbox reconciliation changes are merged and CI-tested. Live provider acceptance remains separate from unit/integration test coverage.
+- Render service: `email-assistant-mehul`; URL: https://email-assistant-mehul.onrender.com; service ID: `srv-dbu1d4t6e07s73bgu5tg`; branch: `main`; plan: Free; region: Singapore.
+- Latest live deployment: `dep-dcm45frl550s73cb902g`; commit: `5de735f156e5162c803af014937f6f1a34747c4c`.
+- Required GitHub worker-dispatch secret is missing from Render. Add a repository-scoped fine-grained token directly in Render with Actions: Read and write. Do not transmit or store it in Git.
+- Gmail OAuth client ID and secret are missing from Render and the scheduled worker secrets. Set them up only if Gmail connectivity is required.
+- The scheduled GitHub Actions workflow is the current independent worker fallback. Its cadence checks the configured two-hour IST slots. A successful workflow run does not by itself prove a message was imported or a provider action succeeded.
+- The Render environment-variable listing exposes names only and excludes variables inherited from linked environment groups; verify linked groups in the Render dashboard if a required key appears absent.
+- No live mailbox tests or outbound sends were performed in this checkpoint.
 
-## Latest worker-dispatch and CI verification — 23 December 2026
+## AI integration and licensing blocker
 
-- PR #75 merged the dispatch-mode correction: manual Sync Now and first-account sync dispatch the normal mailbox worker (`send_only=false`); only explicitly approved send jobs dispatch the send-only path (`send_only=true`).
-- PR #76 corrected the Settings confirmation so it no longer implies that configuring Gemini enables background AI summaries. Background enrichment remains disabled.
-- CI on `main` commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` passed: backend compile and tests (including PostgreSQL integration), frontend build/session tests, shell validation, backup/restore checks and Docker image build.
-- The mail-sync workflow runs at 02:30, 04:30, 06:30, 08:30, 10:30, 12:30 and 14:30 UTC (08:00–20:00 IST every two hours). Workflow dispatch accepts a boolean `send_only` input. The workflow keeps Gemini, Groq and Cloudflare background enrichment disabled.
-- Render deployment for commit `9f8e48454c1b3418aea93523bdc33cd84d680e2f` is confirmed live. Health checks returned HTTP 200.
-- Immediate dispatch is still blocked by the missing Render `GITHUB_WORKER_TOKEN`. Required fine-grained token permission is Actions: Read and write, scoped only to this repository. Add it directly through the Render dashboard; never put the token in chat, Git, an issue or this document.
-- The Render environment also lacks Google OAuth client ID and secret. Configure the OAuth Web client in the Render environment and the corresponding GitHub Actions secrets before treating Gmail OAuth refresh as available. The callback must match the deployed app's configured redirect URI.
-- No mailbox content was accessed and no outgoing email was sent during these code and deployment checks. Do not perform live provider acceptance tests without the user's explicit go-ahead.
-## Important AI integration and licensing blocker
+The official Sign in with ChatGPT commercial-app path requires eligibility/approval and user authorisation. The official open-source Sign in with ChatGPT DevKit is under a Noncommercial License and must not be embedded or deployed for this business-use Email Assistant. The current Terms also impose requirements around local, user-controlled persistence of persistent authentication tokens and the runtime used for plan requests. Do not assume a managed remote Render/Cloud Run worker can store such tokens.
 
-OpenAI's current Help Center says ChatGPT Go, Plus, Pro and Business users may use included plan usage in participating commercial apps that support it, subject to app eligibility and the user's separate authorization. This Email Assistant is not currently an approved participating app.
-
-The Sign in with ChatGPT Terms effective 4 November 2026 state that persistent Authentication Tokens must be stored locally and under the user's control, not in a remote or managed environment (section 1). ChatGPT plan requests must come from the user's local runtime or a remote runtime that only the user controls, and background use requires express consent (section 3.1). The planned Cloud Run worker therefore cannot assume it may persist SIWC credentials in Neon or Google Secret Manager. Obtain written OpenAI clarification of the specific remote runtime and token-storage model before designing unattended AI processing.
-
-The official open-source Sign in with ChatGPT DevKit is also under a **Noncommercial License v1.0**. Its definition of Noncommercial Purpose excludes development, testing, distribution or operation by or for a business, employer or client in connection with their operations or commercial advantage, even where no fee is charged. This Email Assistant is intended to process business correspondence. Therefore:
-
-- Do not embed or deploy the official open-source DevKit for this business-use purpose.
-- Do not claim that the user's Go plan is categorically ineligible; that statement was corrected in the app.
-- The supported next path is to request OpenAI's commercial-integration approval and obtain written confirmation that this single-user business-email app qualifies, which runtime model is approved, and how user-controlled token persistence can work with the laptop-off requirement.
-- Until approval and an architecture permitted by the current Terms are confirmed, AI tasks must remain Waiting for User / blocked with a clear reason.
-- Do not persist SIWC access or refresh credentials in Neon, Google Secret Manager, source control, URLs or logs. Do not assume a remote managed Cloud Run service may persist them; the Terms require persistent token storage to be local and user-controlled.
-- Do not work around the licence or hosted-app approval requirements by copying SDK code or moving protected credentials through an undocumented method.
-- No OpenAI API billing, credit usage or paid fallback may be enabled.
+- Request OpenAI commercial-integration approval and obtain written confirmation that this single-user business-email app qualifies, which runtime model is approved, and how user-controlled token persistence can work with the laptop-off requirement.
+- Until approval and a compliant architecture are confirmed, keep AI tasks blocked with a clear reason.
+- Do not persist Sign in with ChatGPT access/refresh credentials in Neon, Google Secret Manager, source control, URLs or logs.
+- Do not work around approval or licence requirements by copying SDK code or moving protected credentials through undocumented methods.
+- No OpenAI API billing, credits or paid model fallback may be enabled.
 
 References:
 - https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites
@@ -102,47 +98,34 @@ References:
 - https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE
 - https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms
 
-## Infrastructure state checked on 16 November 2026
-
-### Neon
-
-- Project: `Email Assistant`
-- Project ID: `summer-bar-64757607`
-- Region: `aws-ap-southeast-1`
-- Default branch: `production` (`br-noisy-lake-b3u4an4z`)
-- Database: `neondb`
-- The branch was ready and the project was on the free-tier organisation when checked.
-- A direct table inspection returned no application tables. The FastAPI startup function calls SQLAlchemy `create_all` and adds existing compatibility columns; this should happen when the app first starts successfully against the Neon URL.
-- Never paste the Neon connection URI, password or app secrets into this document, chat, source code or issue tracker.
-
-### Google Cloud
-
-- The repository contains `scripts/deploy-cloud-run.sh` and describes the deployment path, but this session did not have access to inspect the Google Cloud project or verify a live deployment.
-- The script expects a Google Cloud project with an active billing account and enables Cloud Run, Cloud Build, Artifact Registry, Secret Manager and Cloud Scheduler. It creates runtime and scheduler service accounts, deploys the dashboard/API and one-shot worker, tests worker-to-Neon connectivity, configures the 15-minute scheduler wake-up, and now performs dashboard/API smoke checks including a live database query through `/api/health` before reporting success.
-- Do not claim the application is deployed until the Cloud Run service, worker job, scheduler job and live mailbox tests are verified in the user's Google Cloud console.
-- Review the current Google Cloud and Neon usage and set a billing budget alert. Free-tier allowances are conditional limits, not a guarantee of zero cost.
-
 ## Owner actions — leave pending until completed
 
-1. **Google Cloud deployment:** confirm/create the Google Cloud project, attach billing, review the costs and budget alert, then run `bash scripts/deploy-cloud-run.sh` from the repository root in Google Cloud Shell or a machine with `gcloud`. Enter the Neon URL and dashboard login only in the private terminal prompts. The script preserves existing persistent secrets on redeployment.
-2. **Gmail (only if required):** create a Google OAuth Web client, add the exact callback URI printed by the deployment script, then redeploy with the client ID and secret. Do not put OAuth secrets in Git.
-3. **Live acceptance:** sign into the deployed dashboard, connect a non-critical test iCloud mailbox and/or Gmail account, run Sync Now, verify messages, read-state, Trash and a test reply to an address you control. The app has not passed live provider acceptance until this is done.
-4. **Commercial AI access:** submit the OpenAI commercial-integration interest form and obtain written approval/architecture requirements before resuming AI integration. No ChatGPT password, browser cookie, session cookie or token file should be shared in chat.
+1. **GitHub worker dispatch:** add the fine-grained repository-scoped GitHub token directly in Render Environment with Actions: Read and write. Never paste the token in chat or commit it.
+2. **Gmail (only if required):** create a Google OAuth Web client, add the exact callback URI for the deployed app, and configure the client ID/secret in Render and the scheduled GitHub Actions secrets.
+3. **Google Cloud deployment (optional alternative):** confirm/create the Google Cloud project, attach billing, review costs and create a budget alert, then run `bash scripts/deploy-cloud-run.sh` from the repository root in Google Cloud Shell or a machine with `gcloud`. Enter Neon URL and dashboard login only in private terminal prompts. Do not describe Cloud Run as live until the service, worker job, scheduler and health checks are verified.
+4. **Live acceptance:** sign into the deployed dashboard, connect a non-critical test iCloud mailbox and/or Gmail account, run Sync Now, verify messages, read-state, Trash and a test reply to an address you control. The app has not passed live provider acceptance until this is done.
+5. **Apple Notes/Reminders:** create/install the private Shortcut, enrol the Mac/iPhone, and verify native Note/Reminder creation and receipts end to end.
+6. **Commercial AI access:** submit the OpenAI commercial-integration interest form and obtain written approval/architecture requirements before resuming AI integration.
 
 The assistant should continue code, tests and documentation that do not require these actions. Do not stop independent work while any owner action is pending.
 
 ## Next engineering priorities
 
-1. Obtain written OpenAI commercial-integration approval and its supported remote-hosted token/usage architecture; until then, keep all AI actions blocked and do not add a paid API fallback.
-2. Complete Google Cloud deployment, confirm runtime service identity permissions and execute the initial Cloud Run worker against Neon.
-3. Connect a non-critical iCloud mailbox (and Gmail if required) and perform live acceptance of sync, full thread retrieval, read/unread, Trash, reply, forward and outbound send workflows.
-4. Create/install the private Apple Shortcut, enrol the Mac/iPhone, and verify native Note/Reminder creation and receipts end to end.
-5. After written AI approval and a compliant laptop-off token/runtime architecture, implement current-message and whole-thread summaries, contextual reply drafts, Ask a Question, priority assessment, automatic follow-up extraction/update, attachment-content analysis and delegated task execution.
-6. Complete database backup/restore tests, independent security review, provider acceptance and public-source security/licence review before relying on critical business email.
+1. Review the functional specification and tests against the newest main branch; continue the next independent, non-provider-dependent implementation slice.
+2. Obtain written OpenAI commercial-integration approval and its supported remote-hosted token/usage architecture; until then, keep all AI actions blocked and do not add a paid API fallback.
+3. Add the GitHub worker-dispatch token in Render and validate immediate Sync Now dispatch without exposing the token.
+4. Configure Gmail OAuth only if required.
+5. Connect a non-critical iCloud mailbox and perform live acceptance of sync, full thread retrieval, read/unread, Trash, reply, forward and outbound send workflows.
+6. Create/install the private Apple Shortcut, enrol the Mac/iPhone, and verify native Note/Reminder creation and receipts end to end.
+7. Complete database backup/restore tests, independent security review, provider acceptance and public-source security/licence review before relying on critical business email.
 
 ## CI and release discipline
 
-- GitHub Actions CI runs on pushes and checks backend tests, frontend production build, deployment-script syntax and the combined Cloud Run Docker image.
+- GitHub Actions CI should run backend tests, frontend production build, deployment-script syntax and the combined Cloud Run Docker image.
 - A passing CI run proves the tested code builds; it does not prove deployment, Neon connectivity, mailbox credentials, OAuth approval or actual email delivery.
 - After each code change, inspect the newest CI run and only describe it as passing when GitHub reports success.
 - Keep secrets, personal email content, attachments, database dumps, logs and provider credentials out of Git.
+
+## Historical checkpoint — 23 December 2026
+
+Older status notes and PR references below this date may be superseded by the latest verified checkpoint above. Retain them as historical context only, not as current production state.
