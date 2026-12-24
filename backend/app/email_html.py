@@ -15,6 +15,7 @@ _ALLOWED_TAGS = {
     "th", "thead", "tr", "u", "ul",
 }
 _VOID_TAGS = {"br", "hr", "img", "col"}
+_VOID_BLOCKED_TAGS = {"embed", "input"}
 _BLOCKED_CONTENT = {"script", "style", "iframe", "object", "embed", "form", "input",
                     "button", "textarea", "select", "option", "svg", "math", "video",
                     "audio", "canvas", "template"}
@@ -73,10 +74,12 @@ class _EmailHTMLSanitizer(HTMLParser):
         tag = tag.lower()
         if self.blocked_tags:
             if tag in _BLOCKED_CONTENT:
-                self.blocked_tags.append(tag)
+                if tag not in _VOID_BLOCKED_TAGS:
+                    self.blocked_tags.append(tag)
             return
         if tag in _BLOCKED_CONTENT:
-            self.blocked_tags.append(tag)
+            if tag not in _VOID_BLOCKED_TAGS:
+                self.blocked_tags.append(tag)
             return
         if tag not in _ALLOWED_TAGS:
             return
@@ -180,9 +183,11 @@ class _TextExtractor(HTMLParser):
         tag = tag.lower()
         if self.skip_tags:
             if tag in _BLOCKED_CONTENT:
-                self.skip_tags.append(tag)
+                if tag not in _VOID_BLOCKED_TAGS:
+                    self.skip_tags.append(tag)
         elif tag in _BLOCKED_CONTENT:
-            self.skip_tags.append(tag)
+            if tag not in _VOID_BLOCKED_TAGS:
+                self.skip_tags.append(tag)
         elif tag in {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "hr"}:
             self.parts.append("\n")
 
