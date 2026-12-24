@@ -57,16 +57,16 @@ def test_css_expression_and_import_payloads_are_removed():
         assert "style=" not in safe
 
 
-def test_nested_active_content_is_not_exposed_after_malformed_closing_tags():
+def test_nested_active_content_is_removed_without_hiding_following_body():
     source = (
-        "<p>before</p><script><iframe>hidden one</script>"
+        "<p>before</p><iframe><script>hidden one</script>"
         "<p>hidden two</p></iframe><p>after</p>"
     )
     safe = sanitize_email_html(source)
     assert "before" in safe
     assert "hidden one" not in safe
     assert "hidden two" not in safe
-    assert "after" not in safe
+    assert "after" in safe
 
 
 def test_unclosed_active_content_fails_closed_for_remaining_body():
