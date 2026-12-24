@@ -8,11 +8,16 @@ This file is the durable handoff for continuing development when a ChatGPT conve
 
 ## Latest verified checkpoint — 24 December 2026
 
+- PR #83 is merged into `main` as `9727860a2aea1dd08814d2675ffcfa5f884e1eee`. It replaces blocked-content depth counters with tag-aware stacks in both HTML sanitisation and plain-text extraction, and handles void blocked tags without suppressing subsequent email content.
+- GitHub Actions CI run #572 for PR #83, commit `d9cbdf83f4a020bb37f39ba0985689159420b929`, completed successfully. Backend compilation, backend tests including PostgreSQL integration, frontend build/session tests, shell validation, backup/restore, Google Drive helper compilation and Docker image build passed.
+- Render deployment for `9727860a2aea1dd08814d2675ffcfa5f884e1eee` is currently `build_in_progress`; do not describe this commit as live until Render reports `live` and health checks pass.
+- PR #82 remains merged as `8c8dbc18c115059344c01f9ee57ac0e9600b096e`; its Render deployment was confirmed live before PR #83.
+
 This section supersedes older deployment and commit references elsewhere in this handoff. Historical sections below are retained for context.
 
-- Latest `main` commit: `23eb92c7e7b7b1fcee330282a19638ffb660ad51` — fixes the Apple Shortcuts setup-guide URL in the dashboard. The prior stale link pointed to an old GitHub account; the corrected URL now points to this repository's `docs/apple-shortcuts-setup.md`.
-- GitHub Actions CI run #562 for that exact commit completed successfully. Backend compilation, backend tests including PostgreSQL integration, frontend build, frontend session tests, shell validation, backup/restore checks, Google Drive backup-helper compilation and Docker image build all passed.
-- Render README documentation commit `f3dd1337220e762c0dfc2ae7f65bdacba3aebe5e` is confirmed live. The delivery-checklist commit `a9d864953e63d2f3e7d0fe95f939e191ff06e702` built successfully; Render was still reporting its deploy as updating at the last check. The dashboard-link fix commit `23eb92c7e7b7b1fcee330282a19638ffb660ad51` was queued behind it. Do not claim the latest application code is live until Render confirms the matching deployment is live and health checks pass.
+- The Apple Shortcuts setup-guide URL fix (`23eb92c7e7b7b1fcee330282a19638ffb660ad51`) remains included in the history of `main`. The prior stale link pointed to an old GitHub account; the corrected URL now points to this repository's `docs/apple-shortcuts-setup.md`.
+- CI run #562 for the Apple Shortcuts URL fix passed all validation steps. The later PR #83 CI run #572 also passed all validation steps.
+- Render deployment for PR #82 (`8c8dbc18c115059344c01f9ee57ac0e9600b096e`) was confirmed live. The latest PR #83 merge deployment is still building at this checkpoint; verify its final status and `/api/health` before claiming it live.
 - Render service `email-assistant-mehul` remains connected to `main` at https://email-assistant-mehul.onrender.com on the Free plan in Singapore. Render's existing live application deployment before these documentation/link commits was healthy; repeated `/api/health` requests returned HTTP 200.
 - README.md was rewritten to remove stale worker instructions and now accurately describes the seven two-hour IST mailbox slots, durable Sync Now queue, Render/GitHub Actions production path, AI consent controls, provider limitations and no-paid-fallback rule.
 - CHECKLIST.md was refreshed to 24 December 2026 and records the per-user AI consent implementation and current deployment/acceptance boundaries.
@@ -20,7 +25,7 @@ This section supersedes older deployment and commit references elsewhere in this
 - GitHub Actions scheduled mailbox-sync run #238 (run ID `51498727401`) on 24 December 2026 completed successfully against the then-current main commit. Its scheduled-slot/job-processing step succeeded. This workflow result alone is not evidence that a new mailbox import occurred during that particular run.
 - The Render service's environment-variable name list currently does not include `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`. The direct GitHub Actions dispatch path therefore remains unavailable until the owner adds the fine-grained GitHub token directly in Render Environment. Required token permission: Actions: Read and write, scoped only to this repository. Never paste it into chat, Git, issues or logs.
 - Gmail OAuth remains unconfigured in the Render service because the Google OAuth client ID and secret are absent. Configure the OAuth Web client and callback URI in Render and the corresponding GitHub Actions secrets before treating Gmail OAuth refresh as production-ready. iCloud remains the active provider path.
-- PR #79 is closed unmerged as superseded by this handoff update. There are no currently open pull requests in the repository.
+- PR #79 was closed unmerged as superseded. PR #83 has now been merged; check the repository for any newer open pull requests before starting another slice.
 - No mailbox contents were accessed and no email was sent during this development/checkpoint work.
 
 ## Product decisions to preserve
@@ -77,7 +82,7 @@ This section supersedes older deployment and commit references elsewhere in this
 ## Production and worker configuration
 
 - Render service: `email-assistant-mehul`; URL: https://email-assistant-mehul.onrender.com; service ID: `srv-dbu1d4t6e07s73bgu5tg`; branch: `main`; plan: Free; region: Singapore.
-- Latest live deployment: `dep-dcm45frl550s73cb902g`; commit: `5de735f156e5162c803af014937f6f1a34747c4c`.
+- Latest confirmed live deployment before the PR #83 merge: `dep-dcmaotshlgvc738bri70`; commit: `8c8dbc18c115059344c01f9ee57ac0e9600b096e`. PR #83 merge deployment `dep-dcmf30s0916s73c0bqk0` is currently building; verify before updating this line.
 - Required GitHub worker-dispatch secret is missing from Render. Add a repository-scoped fine-grained token directly in Render with Actions: Read and write. Do not transmit or store it in Git.
 - Gmail OAuth client ID and secret are missing from Render and the scheduled worker secrets. Set them up only if Gmail connectivity is required.
 - The scheduled GitHub Actions workflow is the current independent worker fallback. Its cadence checks the configured two-hour IST slots. A successful workflow run does not by itself prove a message was imported or a provider action succeeded.
