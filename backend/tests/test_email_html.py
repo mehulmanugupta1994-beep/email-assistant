@@ -68,3 +68,23 @@ def test_text_fallback_fails_closed_when_blocked_tags_close_out_of_order():
     )
     text = html_to_text(source)
     assert text == "visible before"
+
+
+def test_void_blocked_tags_do_not_hide_the_remainder_of_the_email():
+    source = (
+        "<p>before</p><input type='text'><p>after input</p>"
+        "<embed src='https://tracker.example/x'><p>after embed</p>"
+    )
+    safe = sanitize_email_html(source)
+    assert "<input" not in safe
+    assert "<embed" not in safe
+    assert "before" in safe
+    assert "after input" in safe
+    assert "after embed" in safe
+
+
+def test_text_fallback_skips_void_blocked_tags_without_hiding_following_text():
+    source = "<p>before</p><input><p>after input</p><embed><p>after embed</p>"
+    assert html_to_text(source) == "before
+after input
+after embed"
