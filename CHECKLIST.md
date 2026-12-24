@@ -1,6 +1,6 @@
 # Delivery checklist — Email Assistant
 
-Status verified on 24 December 2026. CI passing does not prove live provider acceptance or Google Cloud deployment.
+Status verified on 24 December 2026. PR #83 is merged and CI run #572 passed. CI passing does not prove live provider acceptance or Google Cloud deployment.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -26,7 +26,7 @@ Status verified on 24 December 2026. CI passing does not prove live provider acc
 | Bounded worker retries and stale-job recovery | Built | Retries at 5/10-minute intervals; requeues interrupted jobs. |
 | Singleton background worker lease | Built | Neon-backed 20-minute lease prevents overlapping Cloud Run Job runs and expires after interrupted execution. |
 | Sync job visibility in dashboard | Built | Recent job activity shown under Accounts & Settings. |
-| Render dashboard/API deployment | Live | Render service `email-assistant-mehul` is live on the free plan; latest confirmed live documentation commit `f3dd1337220e762c0dfc2ae7f65bdacba3aebe5e` (24 Dec 2026); the checklist and dashboard-link commits are newer and their Render deployments are queued/in progress. CI for dashboard-link commit `23eb92c7e7b7b1fcee330282a19638ffb660ad51` passed. |\n| Cloud Run dashboard/API deployment | Prepared | Deployment script includes dashboard and database-backed health checks. Google Cloud project, billing, deployment and worker IAM are not verified; do not describe Cloud Run as live. |
+| Render dashboard/API deployment | Live; latest merge deploying | Render service `email-assistant-mehul` is live on the free plan. PR #82 commit `8c8dbc18c115059344c01f9ee57ac0e9600b096e` was confirmed live. PR #83 merge commit `9727860a2aea1dd08814d2675ffcfa5f884e1eee` has a Render deployment in progress; verify it becomes live and health checks pass before marking the latest code deployed. |\n| Cloud Run dashboard/API deployment | Prepared | Deployment script includes dashboard and database-backed health checks. Google Cloud project, billing, deployment and worker IAM are not verified; do not describe Cloud Run as live. |
 | Cloud Run one-shot worker job | Prepared | Uses same container image and Neon/field-key secrets. Runtime service identity and scheduler identity each receive job-scoped run invoker permission. |
 | Immediate manual worker trigger | Code prepared; live trigger pending | Sync Now and first account sync commit durable jobs and attempt the configured Cloud Run worker trigger. Cloud Run is not deployed/verified; scheduled GitHub Actions runs currently provide the verified background worker execution. |
 | Scheduled mailbox worker | Live and verified | GitHub Actions cron checks the seven configured slots every two hours from 08:00 through 20:00 IST. A 23 Dec run completed an iCloud sync job successfully. |\n| Cloud Scheduler background trigger | Prepared, not deployed | The Cloud Run alternative includes a 15-minute worker wake-up, but is not the current production scheduler. |
@@ -40,7 +40,7 @@ Status verified on 24 December 2026. CI passing does not prove live provider acc
 | Apple Notes/Reminders | Queue and device APIs built; Shortcut runbook added; live acceptance pending | Device enrolment, command queue, polling, leases, idempotency and result receipts are implemented. `docs/apple-shortcuts-setup.md` now gives the enrollment and queue-runner recipe. A private Shortcut must still be created/run on an enrolled Mac/iPhone and verified with a real Note and Reminder. |
 | OpenAI commercial SIWC approval | Pending | Owner must request approval; do not embed the noncommercial DevKit for business use. |
 | Live provider acceptance test | Pending | Must test with non-critical mailbox. |
-| Initial authentication security controls | Built | Persistent five-failure/15-minute login lockout and production Origin validation are covered by automated tests. |
+| Email HTML sanitizer hardening | Built in main | PR #82 added adversarial regression coverage. PR #83 replaces depth counters with tag-aware blocked-content stacks, fails closed on mismatched nested tags and treats void blocked tags safely. CI run #572 passed all validation steps. |\n| Initial authentication security controls | Built | Persistent five-failure/15-minute login lockout and production Origin validation are covered by automated tests. |
 | Encrypted database backup tooling | Built; live backup/restore drill pending | `scripts/backup-neon.sh` creates an encrypted custom-format dump and checksum; `scripts/restore-neon.sh` restores to a fresh target only after explicit confirmation. `docs/backup-restore-security.md` documents the zero-new-service-cost runbook. A real off-device backup and non-production restore drill are still owner-side acceptance tasks. |
 | Production audit and backups/restore | Partially complete | Security runbook and encrypted backup/restore scripts are in Git; Render/Neon settings and app security controls are documented. Independent security review, off-device copy, restore drill and live provider acceptance remain outstanding.
 
@@ -71,3 +71,4 @@ Render deployment is verified, but Google Cloud Run deployment and live provider
 - Corrected the README's production worker/Render description and clarified that passing tests do not establish live mailbox acceptance.
 
 - Fixed the dashboard's Apple Shortcuts setup-guide link to point to `mehulmanugupta1994-beep/email-assistant`; the old URL referenced an obsolete GitHub account. GitHub CI run #562 passed all validation steps for this frontend change.
+\n\n- PR #83 merged as `9727860a2aea1dd08814d2675ffcfa5f884e1eee`; CI run #572 for its head commit passed backend/PostgreSQL, frontend, shell, backup/restore, helper compilation and Docker image validation.\n- Render deployment for PR #83 merge commit is currently building; live deployment and post-deploy health check remain to be confirmed.\n
