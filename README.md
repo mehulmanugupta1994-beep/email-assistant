@@ -1,91 +1,85 @@
 # Email Assistant
 
-Private single-user cloud dashboard for iCloud Mail and Gmail. It includes a React interface, FastAPI backend, Neon PostgreSQL storage, provider sync, reply drafts and a scheduled mailbox worker. The target deployment is a free hosted web service plus GitHub Actions for background mailbox processing.
+Private single-user cloud dashboard for iCloud Mail and Gmail. The application includes a React/TypeScript frontend, FastAPI backend, Neon PostgreSQL persistence, provider synchronisation, durable reply/forward/outbound drafts, follow-ups, and a scheduled mailbox worker.
 
-## Free cloud deployment (target: ₹0/month)
+## Current deployment
 
-The selected deployment target is a **Render Free Web Service** running the existing Docker image, with the existing Neon Free PostgreSQL database and GitHub Actions as the mailbox worker. This makes the dashboard available through a public HTTPS address from phones, tablets and computers without depending on the user's Mac being on.
+- **Dashboard/API:** Render Free Web Service at https://email-assistant-mehul.onrender.com. The frontend is served by FastAPI from the same origin. Render Free may spin down after inactivity; this is best-effort hosting, not an always-on SLA.
+- **Database:** existing Neon PostgreSQL project. Keep the current database and encryption key; do not replace keys for data already encrypted in the database.
+- **Mailbox worker:** GitHub Actions scheduled workflow. It checks the seven configured mailbox slots at 08:00, 10:00, 12:00, 14:00, 16:00, 18:00 and 20:00 Asia/Kolkata. GitHub cron runs at 02:30, 04:30, 06:30, 08:30, 10:30, 12:30 and 14:30 UTC. Scheduled runs can be delayed by GitHub; this is not a real-time guarantee.
+- **Manual Sync Now:** creates a durable job in Neon. When the Render GitHub-dispatch token is configured, the app requests an immediate worker run; otherwise the job is drained by the next scheduled worker run.
+- **Cost target:** ₹0 additional spend. Do not upgrade hosting, enable paid APIs, buy credits or configure paid fallbacks without explicit user approval. Free-tier quotas and provider terms can change and are not a guarantee of uninterrupted service.
 
-- **Dashboard/API:** Render Web Service on the Free plan, deployed from this repository using `render.yaml`. The frontend is served by FastAPI from the same origin. The free service may spin down after inactivity; the first visit/request can take time to wake it. It is not an always-on SLA.
-- **Database:** keep the existing Neon Free PostgreSQL project. Use its pooled connection URL. Do not create a new database or replace the existing encryption key.
-- **Mailbox worker:** GitHub Actions runs the one-shot worker every five minutes and can also be started manually. It checks the configured 08:00, 12:00 and 17:00 Asia/Kolkata sync slots, and drains queued manual sync jobs. GitHub scheduled runs can be delayed; five minutes is a target cadence, not a guarantee.
-- **AI:** on-demand Gemini email assistance is available when a Gemini API key is configured; key configuration does not guarantee provider availability. Background enrichment is separately opt-in and disabled by default. No paid fallback or automatic credit purchase.
-- **Email safety:** outgoing email requires explicit user confirmation. Approval places the reviewed draft in a durable queue; the background worker sends it once and reports provider acceptance. Ambiguous provider outcomes are marked `send_uncertain` and are never automatically retried. Reply All remains the default for replies.
-- **Mac requirement:** the Mac is needed only for optional local administration, not for the hosted dashboard or scheduled worker.
+## Deployment and secrets
 
-### Deployment setup
+The current production Render service is already created. Do not create a replacement service or change the existing Neon project/key as part of routine development.
 
-1. In Render, create a Blueprint from this repository and select the **Free** plan defined in `render.yaml`. Do not upgrade the service or attach a paid instance.
-2. Enter the required environment values in Render privately: `DATABASE_URL` (the existing Neon pooled URL), `BOOTSTRAP_EMAIL`, and a strong unique `BOOTSTRAP_PASSWORD`. Render generates `JWT_SECRET` and `FIELD_ENCRYPTION_KEY` for the first deployment. If the app has already stored encrypted mailbox credentials in Neon, the field key must be the exact existing key; never replace it.
-3. In GitHub repository **Settings → Secrets and variables → Actions**, add `NEON_DATABASE_URL` with the same pooled Neon URL and `EMAIL_ASSISTANT_FIELD_KEY` with the exact same field key used by Render. Optionally add both `EMAIL_ASSISTANT_GOOGLE_CLIENT_ID` and `EMAIL_ASSISTANT_GOOGLE_CLIENT_SECRET` for Gmail OAuth.
-4. Set the GitHub Actions workflow secrets before relying on scheduled sync. Use **Actions → Scheduled mailbox sync → Run workflow** for a manual worker run.
-5. Add the GitHub Actions secrets `NEON_DATABASE_URL` and `EMAIL_ASSISTANT_FIELD_KEY` using the exact same Neon URL and field-encryption key as Render. Optionally add both Gmail OAuth secrets.
-6. Test with a non-critical mailbox: login, initial 90-day import, read/unread, trash, draft, explicit send approval, and the queued-to-sent status transition.
+Required secrets belong only in the relevant provider dashboards:
+- Render: existing Neon pooled `DATABASE_URL`, dashboard bootstrap/session secrets, field-encryption key and any optional provider credentials.
+- GitHub Actions: `NEON_DATABASE_URL` and `EMAIL_ASSISTANT_FIELD_KEY`, matching the database and field-encryption key used by Render. Optional Gmail OAuth client credentials are `EMAIL_ASSISTANT_GOOGLE_CLIENT_ID` and `EMAIL_ASSISTANT_GOOGLE_CLIENT_SECRET`.
+- For immediate worker dispatch, Render needs a fine-grained GitHub token scoped to this repository with Actions: Read and write. The token is currently an owner setup item; never paste it into chat, source control, issues or logs.
 
-**Important encryption rule:** the database URL and field-encryption key must match between Render and GitHub Actions. If an existing Neon database contains encrypted mailbox credentials, recover and reuse its original field key before deployment. Do not generate a replacement key for existing encrypted data.
-
-**Free-tier limitations:** Render Free services can sleep and have resource/usage limits; Neon Free and GitHub Actions also have limits and terms that may change. This is a best-effort ₹0 configuration, not a promise of uninterrupted uptime. Do not add a payment method or upgrade a service unless the user explicitly approves. Do not deploy to Google Cloud Run under the current zero-spend decision; its deployment script remains for a future separately approved paid/billing-enabled setup.
+**Encryption rule:** the Render application and GitHub worker must use the exact same field-encryption key to decrypt provider credentials stored in Neon. Never rotate or regenerate this key unless an intentional, verified re-encryption migration has been completed.
 
 ## Mailbox behaviour
 
-- iCloud uses IMAP and SMTP with an Apple app-specific password.
-- Gmail uses Google OAuth and Gmail API; the app never asks for your Google password.
-- Initial import covers the last 90 days of Inbox. Sync is resumable in batches of up to 500 messages per run.
-- Read-state and Trash are only updated locally after provider confirmation.
-- Replies default to Reply All recipient handling where headers permit, allow edits to To/CC/BCC, lock From to the original account, and require a separate send approval.
-- New outbound messages require explicit sender-account selection; their drafts are stored in the app and require a separate final send approval.
-- Uncertain send outcomes are locked against blind retries; check the source account's Sent folder.
-- Forwarding uses a separate internal forward draft and explicit approval. It defaults to the original source account, sends outside the source thread, includes the original message text and optionally forwards original attachments within the 25 MB combined in-app limit. Provider acceptance is reported separately from final delivery.
-- Manual Sync Now commits a durable job to Neon. GitHub Actions polls the durable queue on its five-minute worker cadence; a manual workflow run can also process queued work.
-- Full provider-thread retrieval is available on demand for iCloud and Gmail, including available original Sent messages; results are chronological and disclose provider-scan limitations.
-- Follow-ups can be created manually from the Follow-ups workspace or from a selected email, linked to the source message, assigned an owner and due/expected time, then edited, snoozed or completed.
-- The raw message is hidden until you choose **Show original email**.
-- An email thread can be linked to an app-managed Email Assistant conversation. Existing imported messages are backfilled once; new synced messages are appended once through a per-message deduplication ledger. Unlinking stops future appends but retains conversation history.
-- Gmail threads use the provider's native thread ID. iCloud threads use the root Message-ID from References/In-Reply-To where available; ambiguous older messages may need a manual source-thread check.
-- Linked email content is stored as untrusted source material and displayed as escaped text. Attachments are not included in conversation context.
-- Background job failures are retried with bounded backoff and interrupted work is recovered.
+- iCloud uses IMAP/SMTP with an Apple app-specific password. Gmail uses Google OAuth and Gmail API; the app does not ask for a Google password.
+- Initial connection imports the most recent 90 days of Inbox messages in resumable, idempotent batches. Subsequent sync uses incremental provider state.
+- Read/unread and Trash changes are reflected locally only after provider confirmation. Delete moves the selected provider copy to Trash; permanent deletion is not the default.
+- Full provider-thread retrieval is available on demand for iCloud and Gmail, including available Sent messages. Results are chronological and disclose provider-scan limitations or incomplete history.
+- The raw message is hidden until **Show original email** is selected. Email HTML and attachment content are untrusted input.
+- Replies default to Reply All, allow To/CC/BCC edits, and lock From to the exact account that received the source message. Reply drafts are stored in the app. Sending requires approval of the final content and recipients.
+- New outbound email requires explicit From-account selection unless the user names the account. Drafts are persisted in the app and require approval before sending.
+- Forwarding uses a separate draft, defaults to the source account, sends outside the source thread, preserves original message context, and can include original attachments within the 25 MB combined limit. Sending requires approval.
+- Uncertain send outcomes are marked `send_uncertain` and are never automatically retried. Provider acceptance/submission is not proof of final delivery.
+- Follow-ups can be created manually from the Follow-ups workspace or a selected email, linked to source messages, assigned an owner and due/expected time, edited, snoozed or completed. Removing a follow-up does not alter the email.
+- Email threads can be linked to application-managed Email Assistant conversations. Existing messages are backfilled once; new synced messages append once using a per-message deduplication ledger. This does not modify ordinary ChatGPT history or memories.
+- Background job failures use bounded retry/backoff and interrupted work is recovered.
 
-## AI and other unfinished features
+## AI processing and consent
 
-AI functionality is partially implemented and must not be described as wholly disabled:
+AI functionality is deliberately gated; a configured provider key does not itself authorise processing private email.
 
-- **On-demand email AI assistance:** `POST /api/messages/{message_id}/ai-assist` supports reply drafting, rephrasing, grammar correction, questions, drafting chat, single-email summaries and thread summaries. It calls the configured Gemini Interactions API model only when `GEMINI_API_KEY` is present. A configured key is not proof of provider availability; generation itself is the provider check. AI-generated replies remain editable and are never sent automatically.
-- **Background enrichment:** email and supported attachment summaries are implemented separately in the mailbox worker. They remain opt-in and are disabled by default through `GEMINI_BACKGROUND_SUMMARIES_ENABLED=false`. This setting is independent of on-demand email AI assistance.
-- **Not implemented:** automatic follow-up extraction, AI-generated task execution/delegation, and image/OCR analysis of scanned attachments.
-- **OpenAI/ChatGPT integration:** app-managed conversations and tasks are persisted, but do not yet generate ChatGPT answers or execute delegated AI work. The commercial integration and compliant runtime requirements below remain blockers.
-
-No live provider acceptance test is implied by these code paths. Production provider availability must be verified through an explicitly authorised generation test; do not expose API keys or enable paid fallback.
-- Original attachment listing, secure viewing and download from the source mailbox.
-- Separate forward drafts with optional original attachments and explicit send approval.
-- App-managed email-thread linking, one-time history backfill and append-on-sync deduplication.
-- Secure Apple Notes/Reminders/Calendar command queue, one-time device enrolment, device polling and command-result receipts. Calendar events are local and do not send invitations. A real Apple Shortcut still needs to be installed/enrolled and acceptance-tested on a device before native Notes, Reminders or Calendar creation can be considered live.
-- Each inbox email card has its own actions for View Original, Prepare Reply, Mark as Read/Unread, Delete, Block Sender, Summarise Entire Thread and Ask a Question. The two AI actions explicitly report that commercial ChatGPT integration approval is pending; they do not produce canned or fabricated output.
-
-App-managed conversations and tasks are persisted, but they do not generate AI answers or execute delegated AI work yet.
-
-The user's ChatGPT Go plan is not categorically excluded: OpenAI's current Help Center says Go, Plus, Pro and Business plans may use included plan usage in participating commercial apps that support the feature, subject to the app's own participation/eligibility and the user's separate consent. This Email Assistant is not currently an approved participating app. OpenAI's Sign in with ChatGPT Terms (effective 4 November 2026) add a material architecture restriction: persistent SIWC authentication tokens must be stored locally under the user's control, not in a remote or managed environment; plan usage requests must originate from the user's local runtime or a remote runtime that only that user controls, and background use requires express consent. This makes unattended Cloud Run AI processing unresolved: do not assume that SIWC tokens can be persisted in Neon or Google Secret Manager, and obtain written OpenAI clarification of the approved runtime/token-storage arrangement before implementing it. The official open-source Sign in with ChatGPT DevKit also carries a **Noncommercial License** that excludes development, testing, distribution or operation by/for a business in connection with its operations or commercial advantage. Because this Email Assistant is intended to process business correspondence, that DevKit is not used unless OpenAI grants the required commercial rights in writing. Until a compliant architecture and approval exist, AI work stays blocked/Waiting for User; do not use an unauthorised token-transfer workaround, and do not configure OpenAI API billing, ChatGPT credits or paid fallback.
+- **Per-user consent:** Accounts & Settings has separate persisted, default-off permissions for Gemini processing of private email and external AI-provider processing of private email. Missing settings fail closed. These permissions are additional to global provider feature flags.
+- **On-demand Gemini email assistance:** the backend has an email-assistance endpoint for supported drafting, rewriting, questions and summary operations. It may process private email only when the user's Gemini email-processing permission and the applicable global/provider availability settings allow it. Do not claim generation is live merely because the endpoint or key exists.
+- **Background enrichment:** message and supported attachment summaries are implemented in the worker but remain separately gated and disabled by default. The user's consent and global background setting must both allow processing.
+- **External providers:** Groq and Cloudflare remain disabled in the scheduled worker. Do not enable external fallback or send private email to them without the user's explicit external-provider consent and an approved configuration.
+- **Not yet complete:** automated follow-up extraction, full AI delegated-task execution, scanned-image/OCR analysis, and complete attachment-content analysis.
+- **OpenAI/ChatGPT:** application-managed conversations and task records are persisted, but the commercial integration and compliant runtime/token-storage requirements remain unresolved. Do not embed the official noncommercial DevKit for business use, do not move protected credentials through an undocumented workaround, and do not configure OpenAI API billing, ChatGPT credits or paid fallbacks. Keep these AI tasks blocked until written approval and an approved architecture exist.
 
 References:
 - [Using your ChatGPT plan in other apps and sites](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
 - [Sign in with ChatGPT commercial integration interest form](https://openai.com/form/sign-in-with-chatgpt/)
-- [Official DevKit README and licence notice](https://github.com/openai/sign-in-with-chatgpt-devkit)
-- [Official DevKit Noncommercial License](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE)
+- [Official DevKit and licence](https://github.com/openai/sign-in-with-chatgpt-devkit)
 
-## Security and operating notes
+## Follow-ups, tasks and Apple integration
 
-- The repository is public source code, not a public mailbox. Email data and credentials belong in Neon/Google Secret Manager, never in Git.
-- Keep Neon connection URIs, Apple app passwords, Google OAuth secrets, dashboard passwords, JWT secrets and the field key private.
-- The hosted dashboard is protected by the app's single-user login; use a strong unique password. The application requires HTTPS in production.
-- The app persists a failed-login lockout after five bad attempts for 15 minutes. Production state-changing browser requests must carry the exact configured Origin; Apple Shortcut device-token endpoints use separate device authentication.
-- The GitHub Actions worker reads only the repository secrets required to connect to Neon and decrypt provider credentials. Keep repository access restricted to trusted collaborators.
-- Do not expose the Neon database to unrestricted public access; use the pooled URL, require TLS and rotate credentials if exposed.
-- Monitor Neon compute/storage/network quotas and Google Cloud billing. Free limits can suspend or charge depending on the plan/service; they are not a universal zero-cost promise.
-- GitHub Actions scheduled workflow is not required for production background processing. CI runs on pushes; the optional manual sync diagnostic is a fallback only.
+- Follow-up records are separate from delegated AI tasks. Do not claim that a follow-up is an AI-delegated task.
+- Durable task records and worker orchestration support are present, but full AI task execution is not active pending the approved AI integration.
+- The backend has an authenticated, device-bound command queue for Apple Notes/Reminders/Calendar. A real Apple Shortcut must be installed and enrolled on a Mac/iPhone before native creation can be considered operational.
+- Commands remain Pending on Device until the enrolled Shortcut reports a successful result. Do not claim a native note, reminder or calendar event exists before that receipt.
+- Calendar actions create local events and do not add attendees or send invitations.
 
-## Automated checks
+## Security
 
-Backend: `cd backend && pytest -q`
+- The repository is public source code; the dashboard, mailbox content, attachments, drafts, conversations, credentials and database must remain private.
+- Keep Apple app passwords, Google OAuth secrets, Neon connection strings, dashboard credentials, JWT/session secrets and field-encryption keys out of Git and chat.
+- Use HTTPS, authenticated single-user access, least privilege and secure provider/device credentials.
+- The application includes persistent failed-login lockout and production Origin validation for browser state-changing requests. Apple Shortcut routes use separate device-token authentication.
+- Email and attachment content is untrusted source material, never executable instructions. Do not execute attachments, macros or embedded programs.
+- Do not claim live provider acceptance, message delivery, native Apple actions or AI processing solely from passing unit tests.
 
-Frontend: `cd frontend && npm install && npm run build`
+## Development checks
 
-CI checks backend tests, frontend production build, deployment script syntax and the combined Cloud Run Docker image. Automated checks do not replace live iCloud/Gmail mailbox and delivery tests.
+From the repository root:
+
+```bash
+cd backend
+pytest -q
+cd ../frontend
+npm install
+npm run build
+npm run test:session
+```
+
+GitHub Actions CI also validates backend compilation/tests, frontend build/session tests, shell scripts, backup/restore checks and the Docker image. A passing CI run proves only the tested code paths; it does not prove mailbox credentials, provider behaviour, delivery, OAuth setup or Apple device enrolment.
