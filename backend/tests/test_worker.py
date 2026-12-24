@@ -423,3 +423,76 @@ def test_scheduled_sync_status_does_not_claim_ai_enrichment_is_enabled():
     assert "Scheduled mailbox sync" in details
     assert "AI enrichment disabled pending explicit approval" in details
     assert "summaries enabled" not in details
+
+
+
+def test_stale_sync_job_recovery_requeues_or_fails_only_expired_running_jobs(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, SyncJob
+    import app.worker as worker
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+
+    now = datetime.now(timezone.utc)
+    stale = now - timedelta(minutes=worker.WORKER_LEASE_MINUTES + 6)
+    recent = now - timedelta(minutes=5)
+
+    db = factory()
+    user = User(email="stale-sync@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id, provider="icloud", email="stale-sync@icloud.test",
+        encrypted_secret="encrypted-placeholder", connection_status="connected",
+    )
+    db.add(account)
+    db.flush()
+
+    retryable = SyncJob(
+        user_id=user.id, account_id=account.id, status="running",
+        attempt_count=1, updated_at=stale,
+    )
+    exhausted = SyncJob(
+        user_id=user.id, account_id=account.id, status="running",
+        attempt_count=worker.MAX_SYNC_ATTEMPTS, updated_at=stale,
+    )
+    recent_running = SyncJob(
+        user_id=user.id, account_id=account.id, status="running",
+        attempt_count=1, updated_at=recent,
+    )
+    already_queued = SyncJob(
+        user_id=user.id, account_id=account.id, status="queued",
+        attempt_count=1, updated_at=stale,
+    )
+    db.add_all([retryable, exhausted, recent_running, already_queued])
+    db.commit()
+    ids = [retryable.id, exhausted.id, recent_running.id, already_queued.id]
+    db.close()
+
+    recovered = worker.recover_stale_jobs(
+        stale_minutes=worker.WORKER_LEASE_MINUTES + 5
+    )
+    assert recovered == 2
+
+    verify = factory()
+    rows = [verify.get(SyncJob, item_id) for item_id in ids]
+    assert rows[0].status == "queued"
+    assert rows[0].available_at is not None
+    assert "Recovered" in rows[0].details
+    assert rows[1].status == "failed"
+    assert "repeated worker interruptions" in rows[1].details
+    assert rows[2].status == "running"
+    assert rows[3].status == "queued"
+    verify.close()
+    engine.dispose()
