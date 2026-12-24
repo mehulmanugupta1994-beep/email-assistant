@@ -47,3 +47,24 @@ def test_gmail_parser_retains_html_alongside_plain_text():
     assert result["body"] == "Hello in plain text"
     assert "<b>Mehul</b>" in result["body_html"]
     assert "https://example.com/logo.png" in result["body_html"]
+
+
+def test_sanitizer_fails_closed_when_blocked_tags_close_out_of_order():
+    source = (
+        "<p>visible before</p><script><iframe>secret one</script>"
+        "<p>secret two</p></iframe><p>must remain hidden</p>"
+    )
+    safe = sanitize_email_html(source)
+    assert "visible before" in safe
+    assert "secret one" not in safe
+    assert "secret two" not in safe
+    assert "must remain hidden" not in safe
+
+
+def test_text_fallback_fails_closed_when_blocked_tags_close_out_of_order():
+    source = (
+        "<p>visible before</p><script><iframe>secret one</script>"
+        "<p>secret two</p></iframe><p>must remain hidden</p>"
+    )
+    text = html_to_text(source)
+    assert text == "visible before"
