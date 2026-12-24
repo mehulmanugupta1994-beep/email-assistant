@@ -444,7 +444,7 @@ def test_stale_sync_job_recovery_requeues_or_fails_only_expired_running_jobs(mon
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     monkeypatch.setattr(worker, "SessionLocal", factory)
 
-    now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
     stale = now - timedelta(minutes=worker.WORKER_LEASE_MINUTES + 6)
     recent = now - timedelta(minutes=5)
 
