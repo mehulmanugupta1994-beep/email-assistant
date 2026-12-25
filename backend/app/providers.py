@@ -111,8 +111,15 @@ def sync_icloud(db: Session, account: EmailAccount) -> int:
         imported = 0
         for uid in batch:
             status, payload = client.uid("FETCH", uid, "(BODY.PEEK[])")
-            if status != "OK" or not payload or not isinstance(payload[0], tuple):
+            if status != "OK":
+                # Do not advance the UID cursor past a transient provider failure.
+                # Raising lets the mailbox job retry this UID on its next attempt.
+                raise RuntimeError("iCloud Inbox message fetch failed; mailbox sync must retry.")
+            if not payload:
+                # The message may have been expunged after SEARCH and before FETCH.
                 continue
+            if not isinstance(payload[0], tuple) or len(payload[0]) < 2:
+                raise RuntimeError("iCloud Inbox message fetch returned an invalid response.")
             raw = payload[0][1]
             # Fetch flags independently because BODY literal metadata can split.
             is_read = _icloud_seen_flag(client, uid)
