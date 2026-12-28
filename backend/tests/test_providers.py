@@ -294,3 +294,77 @@ def test_icloud_reply_sets_exact_threading_headers(monkeypatch):
     assert sent_message["In-Reply-To"] == "<original@example.com>"
     assert sent_message["References"] == "<root@example.com> <original@example.com>"
     assert sent["to_addrs"] == ["tony@example.com", "colleague@example.com"]
+
+def test_sync_icloud_fetch_failure_does_not_advance_uid_cursor(monkeypatch):
+    import pytest
+    from email.message import EmailMessage as MIMEMessage
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, EmailMessage as StoredMessage
+    from app import providers
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+    user = User(email="icloud-fetch-retry@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id, provider="icloud", email="owner@example.test",
+        encrypted_secret="unused", connection_status="connected",
+    )
+    db.add(account)
+    db.flush()
+
+    message = MIMEMessage()
+    message["From"] = "sender@example.test"
+    message["To"] = "owner@example.test"
+    message["Subject"] = "First message"
+    message["Message-ID"] = "<first@example.test>"
+    message.set_content("First message body")
+    raw = message.as_bytes()
+
+    class FakeSyncIMAP:
+        def select(self, mailbox, readonly=True):
+            assert mailbox == "INBOX" and readonly is True
+            return "OK", [b"2"]
+        def response(self, code):
+            assert code == "UIDVALIDITY"
+            return "UIDVALIDITY", [b"12345"]
+        def uid(self, *args):
+            if args[0] == "SEARCH":
+                return "OK", [b"1 2"]
+            if args[0] == "FETCH" and args[1] == b"1" and args[2] == "(BODY.PEEK[])":
+                return "OK", [(b"1 (BODY[])", raw)]
+            if args[0] == "FETCH" and args[1] == b"1" and args[2] == "(UID FLAGS)":
+                return "OK", [(b"1 (UID 1 FLAGS ())",)]
+            if args[0] == "FETCH" and args[1] == b"2" and args[2] == "(BODY.PEEK[])":
+                return "NO", []
+            raise AssertionError(args)
+        def logout(self):
+            return "BYE"
+
+    fake = FakeSyncIMAP()
+    monkeypatch.setattr(providers, "_connect", lambda account: (fake, "unused"))
+
+    with pytest.raises(RuntimeError, match="message fetch failed"):
+        providers.sync_icloud(db, account)
+
+    # A failed UID fetch must not let the provider cursor or last-sync marker
+    # move past that message. The worker can retry the same mailbox range.
+    assert account.icloud_sync_uid_cursor is None
+    assert account.icloud_sync_since is None
+    assert account.last_sync_at is None
+    db.rollback()
+    assert db.scalar(select(StoredMessage.id)) is None
+
+    db.close()
+    engine.dispose()
+
