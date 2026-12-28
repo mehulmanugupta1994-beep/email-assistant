@@ -264,7 +264,8 @@ def test_gmail_sent_and_trash_pagination_resume_from_saved_page_tokens(monkeypat
     assert account.gmail_trash_page_token is None
     restored = db.query(EmailMessage).filter_by(provider_message_id="trash-1").one()
     assert restored.is_trashed is True
-    assert calls[1][1]["pageToken"] == "sent-page-2"
-    assert calls[3][1]["pageToken"] == "trash-page-2"
+    list_calls = [params for path, params in calls if path == "/messages"]
+    assert list_calls[1]["pageToken"] == "sent-page-2"
+    assert list_calls[3]["pageToken"] == "trash-page-2"
     db.close()
     engine.dispose()
