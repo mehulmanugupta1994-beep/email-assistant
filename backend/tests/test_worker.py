@@ -496,3 +496,66 @@ def test_stale_sync_job_recovery_requeues_or_fails_only_expired_running_jobs(mon
     assert rows[3].status == "queued"
     verify.close()
     engine.dispose()
+
+
+def test_worker_rolls_back_failed_database_transaction_before_queuing_retry(monkeypatch):
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import ActivityLog, EmailAccount, SyncJob, User
+    import app.worker as worker
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(worker, "SessionLocal", factory)
+
+    db = factory()
+    user = User(email="worker-db-retry@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id,
+        provider="icloud",
+        email="owner@example.test",
+        encrypted_secret="unused",
+        connection_status="connected",
+    )
+    db.add(account)
+    db.flush()
+    job = SyncJob(user_id=user.id, account_id=account.id, status="queued", attempt_count=0)
+    db.add(job)
+    db.commit()
+    job_id = job.id
+    db.close()
+
+    def fail_with_database_error(*args, **kwargs):
+        raise IntegrityError("simulated database failure", {}, Exception("constraint"))
+
+    monkeypatch.setattr(worker, "sync_icloud", fail_with_database_error)
+
+    assert worker.run_once() is True
+
+    verify = factory()
+    retried = verify.get(SyncJob, job_id)
+    assert retried.status == "queued"
+    assert retried.attempt_count == 1
+    assert retried.available_at is not None
+    assert "IntegrityError" in retried.details
+    activity = verify.scalar(
+        select(ActivityLog).where(
+            ActivityLog.user_id == user.id,
+            ActivityLog.category == "mailbox_sync",
+        )
+    )
+    assert activity is not None
+    assert activity.severity == "warning"
+    assert "retry queued" in activity.message
+    verify.close()
+    engine.dispose()
