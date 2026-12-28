@@ -1,3 +1,22 @@
+## Latest verified checkpoint — 28 December 2026 (PR #93)
+
+- PR #93 (https://github.com/mehulmanugupta1994-beep/email-assistant/pull/93) merged to `main` as `fae14e8c19b0aeee0ec66de90be6747c80fd0a4e`.
+- Fix: iCloud Sent reconciliation discovers Sent folders from IMAP LIST (including aliases/namespaced names) and fails closed with a retryable error if LIST fails, no Sent folder exists, or no candidate can be selected. This prevents a skipped Sent-folder scan from being reported as a successful reconciliation.
+- PR CI run #588 (run ID `52257573417`) completed successfully. Backend/PostgreSQL tests, frontend build/session tests, shell validation, backup/restore, Drive helper compilation and Docker image build all passed.
+- Render deployment `dep-dcp1vcjbc2fs7391nl90` for this exact merge commit was observed `build_in_progress` at 08:37 UTC. Do not call this commit live until Render reports `live` and health checks pass.
+- No live mailbox acceptance or outbound email send was performed as part of PR #93.
+
+## Remaining owner-side acceptance blockers
+
+1. Add the repository-scoped GitHub Actions worker-dispatch token directly in Render (Actions: Read and write); do not share it in chat or Git.
+2. Configure Gmail OAuth client ID/secret and callback URI if Gmail connectivity is required.
+3. Install/enrol the Apple Shortcut on a Mac/iPhone and verify native Notes/Reminders creation and completion receipts.
+4. Run controlled provider acceptance with a non-critical mailbox: sync, full thread, read/unread, Trash, reply, forward and outbound send.
+5. Keep private-email AI disabled until commercial integration approval, compliant runtime/token architecture and explicit user consent are in place. Do not add paid API fallbacks.
+6. Complete an off-device encrypted backup/restore drill and independent security review.
+
+---
+
 # Email Assistant — Continuation Handoff
 
 **Last reviewed:** 28 December 2026 (Asia/Kolkata)  
