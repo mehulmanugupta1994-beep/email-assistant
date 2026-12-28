@@ -113,7 +113,8 @@ def test_secondary_icloud_folder_fetch_failures_are_not_silently_ignored(
 
     class FakeFolderIMAP:
         def list(self):
-            return "OK", [b'(\\HasNoChildren) "/" "Trash"']
+            folder = "Trash" if sync_kind == "trash" else "Sent Messages"
+            return "OK", [f'(\\\\HasNoChildren) "/" "{folder}"'.encode()]
 
         def select(self, mailbox, readonly=True):
             return "OK", [b"1"]
