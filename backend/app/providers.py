@@ -334,9 +334,30 @@ def sync_icloud_sent(db: Session, account: EmailAccount, limit: int = 300) -> in
     from .models import ExternalSentMessage
     client, _ = _connect(account)
     try:
-        status, _ = client.select('"Sent Messages"', readonly=True)
+        # iCloud accounts can expose the sent mailbox as "Sent Messages",
+        # "Sent", or a namespaced variant. Never report a successful sync after
+        # silently skipping Sent because one hard-coded mailbox name failed.
+        status, folders = client.list()
         if status != "OK":
-            return 0
+            raise RuntimeError("Could not list iCloud folders for Sent reconciliation.")
+        candidates = []
+        for row in folders or []:
+            value = row.decode(errors="replace") if isinstance(row, bytes) else str(row)
+            names = re.findall(r'"([^"]+)"', value)
+            if names and re.search(r"sent", names[-1], re.I):
+                candidate = names[-1].replace('"', "")
+                if candidate not in candidates:
+                    candidates.append(candidate)
+        if not candidates:
+            raise RuntimeError("Could not identify the iCloud Sent folder; reconciliation must retry.")
+        selected = None
+        for candidate in candidates:
+            status, _ = client.select('"' + candidate + '"', readonly=True)
+            if status == "OK":
+                selected = candidate
+                break
+        if selected is None:
+            raise RuntimeError("iCloud Sent folder could not be opened; reconciliation must retry.")
         existing_count = db.query(ExternalSentMessage).filter(ExternalSentMessage.account_id == account.id).count()
         since_dt = (datetime.now(timezone.utc) - timedelta(days=90)) if not existing_count else (
             account.last_sync_at or datetime.now(timezone.utc) - timedelta(days=2))
