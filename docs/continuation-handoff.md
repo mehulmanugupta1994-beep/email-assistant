@@ -1,17 +1,22 @@
 # Email Assistant — Continuation Handoff
 
-**Last reviewed:** 24 December 2026 (Asia/Kolkata)  
+**Last reviewed:** 28 December 2026 (Asia/Kolkata)  
 **Repository:** https://github.com/mehulmanugupta1994-beep/email-assistant  
 **Default branch:** `main`
 
 This file is the durable handoff for continuing development when a ChatGPT conversation reaches its length limit. The repository specifications remain the source of approved product requirements: `docs/functional-spec.md`, `docs/architecture.md`, and `docs/ui-spec.md`.
 
-## Latest verified checkpoint — 24 December 2026
+## Latest verified checkpoint — 28 December 2026
 
 - PR #83 is merged into `main` as `9727860a2aea1dd08814d2675ffcfa5f884e1eee`. It replaces blocked-content depth counters with tag-aware stacks in both HTML sanitisation and plain-text extraction, and handles void blocked tags without suppressing subsequent email content.
 - GitHub Actions CI run #572 for PR #83, commit `d9cbdf83f4a020bb37f39ba0985689159420b929`, completed successfully. Backend compilation, backend tests including PostgreSQL integration, frontend build/session tests, shell validation, backup/restore, Google Drive helper compilation and Docker image build passed.
 - Render deployment for `9727860a2aea1dd08814d2675ffcfa5f884e1eee` is currently `build_in_progress`; do not describe this commit as live until Render reports `live` and health checks pass.
 - PR #82 remains merged as `8c8dbc18c115059344c01f9ee57ac0e9600b096e`; its Render deployment was confirmed live before PR #83.
+
+- PR #87 is merged into `main` as `1f5ea7f80f8012e40597e0ce92ee226dce34f05b`. It makes iCloud Trash reconciliation and Sent-folder import fail safely on non-OK or malformed FETCH responses instead of silently skipping messages. Empty successful FETCH responses remain tolerated for messages expunged between SEARCH and FETCH.
+- GitHub Actions CI run #52233627346 for PR #87 completed successfully. Backend compilation and tests (including PostgreSQL integration), frontend build/session tests, shell validation, backup/restore, Drive helper compilation and Docker image build all passed.
+- Render deployment `dep-dcovtrs9v7es73e20v50` for PR #87 commit is `live` (finished 28 December 2026 at 06:17:55 UTC). Render service is configured to auto-deploy commits from `main`; verify the live health endpoint before treating provider operations as accepted.
+- No mailbox contents were accessed and no email was sent during PR #87 development. Live iCloud/Gmail provider acceptance remains outstanding.
 
 This section supersedes older deployment and commit references elsewhere in this handoff. Historical sections below are retained for context.
 
@@ -82,7 +87,7 @@ This section supersedes older deployment and commit references elsewhere in this
 ## Production and worker configuration
 
 - Render service: `email-assistant-mehul`; URL: https://email-assistant-mehul.onrender.com; service ID: `srv-dbu1d4t6e07s73bgu5tg`; branch: `main`; plan: Free; region: Singapore.
-- Latest confirmed live deployment before the PR #83 merge: `dep-dcmaotshlgvc738bri70`; commit: `8c8dbc18c115059344c01f9ee57ac0e9600b096e`. PR #83 merge deployment `dep-dcmf30s0916s73c0bqk0` is currently building; verify before updating this line.
+- Latest confirmed live deployment: `dep-dcovtrs9v7es73e20v50`; commit: `1f5ea7f80f8012e40597e0ce92ee226dce34f05b` (PR #87). Render reported this deployment `live` at 06:17:55 UTC on 28 December 2026.
 - Required GitHub worker-dispatch secret is missing from Render. Add a repository-scoped fine-grained token directly in Render with Actions: Read and write. Do not transmit or store it in Git.
 - Gmail OAuth client ID and secret are missing from Render and the scheduled worker secrets. Set them up only if Gmail connectivity is required.
 - The scheduled GitHub Actions workflow is the current independent worker fallback. Its cadence checks the configured two-hour IST slots. A successful workflow run does not by itself prove a message was imported or a provider action succeeded.
