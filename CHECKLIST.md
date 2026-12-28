@@ -1,3 +1,18 @@
+## Latest verified checkpoint — 28 December 2026 (PRs #93–#94)
+
+- [x] PR #93 iCloud Sent-folder reliability fix merged.
+- [x] Post-merge CI run #589 passed all validation steps, including Docker image build.
+- [x] PR #94 handoff/checklist update merged.
+- [x] Render deployment for PR #94 main commit is live; repeated health checks returned HTTP 200.
+- [ ] Add Render GitHub worker-dispatch token (Actions: Read and write) directly in Render.
+- [ ] Configure Gmail OAuth only if Gmail is required; confirm linked Render environment groups as well.
+- [ ] Install/enrol Apple Shortcut and test Notes/Reminders end to end.
+- [ ] Run non-critical live mailbox acceptance for sync, full thread, read/unread, Trash, reply, forward and outbound send.
+- [ ] Keep private-email AI disabled until commercial integration approval and compliant architecture; maintain explicit consent gates and no paid fallback.
+- [ ] Complete encrypted off-device backup/restore drill and independent security review.
+
+---
+
 ## Latest verified checkpoint — 28 December 2026 (PR #93)
 
 - [x] PR #93 merged as `fae14e8c19b0aeee0ec66de90be6747c80fd0a4e`; iCloud Sent-folder discovery now handles common aliases and fails closed on LIST/missing/unopenable Sent folder.

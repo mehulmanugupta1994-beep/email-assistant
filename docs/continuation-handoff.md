@@ -1,3 +1,23 @@
+## Latest verified checkpoint — 28 December 2026 (PRs #93–#94 release verification)
+
+- PR #93 application fix merged as `fae14e8c19b0aeee0ec66de90be6747c80fd0a4e`: iCloud Sent reconciliation discovers folder aliases and fails closed on LIST, missing-folder or selection failures.
+- Post-merge GitHub Actions CI run #589 (run ID `52258199479`) completed successfully. All steps passed, including backend/PostgreSQL tests, frontend dependency installation/build/session tests, shell validation, backup/restore, Google Drive helper compilation and Docker image build.
+- PR #94 documentation/checklist update merged as `c415df540570ced00f059f385ee6591ee2891947`.
+- Render deployment `dep-dcp1vqh5efls73fgsm2g` for the exact PR #94 main commit is confirmed `live`. Render logs show application startup and repeated `GET /api/health` responses with HTTP 200 after deployment.
+- GitHub reports no open pull requests and no open issues at this checkpoint.
+- This is build/deployment verification, not a full live provider acceptance test. No email was sent during this verification.
+
+## Remaining owner-side acceptance blockers
+
+1. Add the repository-scoped GitHub Actions worker-dispatch token directly in Render (Actions: Read and write). Do not paste it into chat, issues or Git.
+2. Configure Gmail OAuth client ID/secret and callback URI if Gmail connectivity is required. Render's service variable-name audit did not show `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`; linked environment groups were not included in that audit.
+3. Install/enrol the Apple Shortcut on a Mac/iPhone and verify native Notes/Reminders creation and completion receipts.
+4. Run controlled provider acceptance using a non-critical mailbox: sync, full thread, read/unread, Trash, reply, forward and outbound send.
+5. Keep private-email AI disabled until commercial integration approval, compliant runtime/token architecture and explicit user consent are in place. Do not add paid API fallbacks.
+6. Complete an off-device encrypted backup/restore drill and independent security review.
+
+---
+
 ## Latest verified checkpoint — 28 December 2026 (PR #93)
 
 - PR #93 (https://github.com/mehulmanugupta1994-beep/email-assistant/pull/93) merged to `main` as `fae14e8c19b0aeee0ec66de90be6747c80fd0a4e`.
