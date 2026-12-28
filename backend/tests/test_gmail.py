@@ -269,3 +269,45 @@ def test_gmail_sent_and_trash_pagination_resume_from_saved_page_tokens(monkeypat
     assert list_calls[3]["pageToken"] == "trash-page-2"
     db.close()
     engine.dispose()
+
+def test_gmail_list_page_restarts_once_when_saved_page_token_is_rejected(monkeypatch):
+    from app import gmail
+    from app.models import EmailAccount
+
+    account = EmailAccount(id=7, user_id=3, provider="gmail", email="owner@example.test")
+    calls = []
+
+    def fake_request(db, account_arg, method, path, params=None, json_body=None):
+        calls.append(dict(params or {}))
+        if len(calls) == 1:
+            raise RuntimeError("Gmail API request failed with HTTP 400.")
+        return {"messages": [{"id": "recovered-message"}], "nextPageToken": "fresh-token"}
+
+    monkeypatch.setattr(gmail, "gmail_request", fake_request)
+    data, restarted = gmail._gmail_list_page(None, account, "in:sent after:123", "stale-token", max_results=37)
+
+    assert restarted is True
+    assert data["messages"] == [{"id": "recovered-message"}]
+    assert calls == [
+        {"q": "in:sent after:123", "maxResults": 37, "pageToken": "stale-token"},
+        {"q": "in:sent after:123", "maxResults": 37},
+    ]
+
+
+def test_gmail_list_page_does_not_restart_for_non_400_errors(monkeypatch):
+    import pytest
+    from app import gmail
+    from app.models import EmailAccount
+
+    account = EmailAccount(id=7, user_id=3, provider="gmail", email="owner@example.test")
+    calls = []
+
+    def fake_request(db, account_arg, method, path, params=None, json_body=None):
+        calls.append(dict(params or {}))
+        raise RuntimeError("Gmail API request failed with HTTP 503.")
+
+    monkeypatch.setattr(gmail, "gmail_request", fake_request)
+    with pytest.raises(RuntimeError, match="HTTP 503"):
+        gmail._gmail_list_page(None, account, "in:trash after:123", "stale-token")
+    assert len(calls) == 1
+    assert calls[0]["pageToken"] == "stale-token"
