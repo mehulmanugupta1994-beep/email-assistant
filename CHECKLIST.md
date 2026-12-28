@@ -1,10 +1,11 @@
 # Delivery checklist — Email Assistant
 
-**Status verified on 28 December 2026, after PR #88.** PR #88 is merged as `6354b5b488c8fc0932824d4ad44fe5d0f4b5f2ab`; post-merge CI run #584 passed all validation and Docker build steps; Render deployment `dep-dcp02im1egvs73c5nrjg` for the same commit is live. Render health checks returned HTTP 200. This is deployment verification, not live mailbox acceptance.
+**Status verified on 28 December 2026, after PR #89.** PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`. Its PR CI run #585 passed the complete validation suite, including backend/PostgreSQL integration, frontend, shell, backup/restore, Drive helper compilation and Docker image build. Post-merge CI run #586 and the corresponding Render deployment were still in progress at the latest check. This is not live mailbox acceptance.
 
 ## Latest completed reliability work
 
-- Worker database-transaction recovery (PR #88): roll back a failed SQLAlchemy session, reload job/account state, and safely record bounded retry or terminal failure. Regression test verifies retry state and ActivityLog after simulated `IntegrityError`.
+- Gmail OAuth state replay/concurrency protection (PR #89): atomically consumes state before code exchange; rejects expired, unknown and replayed state; regression tests cover single-use and expiry.
+- Worker database-transaction recovery (PR #88): roll back a failed SQLAlchemy session, reload job/account state, and safely record bounded retry or terminal failure.
 - iCloud Trash/Sent FETCH fail-closed handling (PR #87).
 - iCloud Inbox UID FETCH failure retry handling (PR #86).
 - Stale sync-job recovery regression coverage (PR #85).
@@ -19,7 +20,6 @@
 - **AI integration:** keep blocked pending commercial approval and a compliant architecture. Do not add paid API/credit fallbacks.
 - **Operational acceptance:** perform an off-device encrypted backup and non-production restore drill; complete independent security review.
 
----
 
 # Delivery checklist — Email Assistant
 
