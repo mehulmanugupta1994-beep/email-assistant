@@ -139,3 +139,114 @@ def test_secondary_icloud_folder_fetch_failures_are_not_silently_ignored(
     db.rollback()
     db.close()
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("folders", "select_status", "expected_message"),
+    [
+        ([], "OK", "Could not identify the iCloud Sent folder"),
+        ([b'(\\\\HasNoChildren) "/" "Sent Messages"'], "NO", "Sent folder could not be opened"),
+    ],
+)
+def test_icloud_sent_folder_discovery_fails_closed_when_unavailable(
+    monkeypatch, folders, select_status, expected_message
+):
+    from app.models import ExternalSentMessage
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+    user = User(email="icloud-sent-folder@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id,
+        provider="icloud",
+        email="owner@example.test",
+        encrypted_secret="unused",
+        connection_status="connected",
+    )
+    db.add(account)
+    db.commit()
+
+    class FakeSentIMAP:
+        def list(self):
+            return "OK", folders
+
+        def select(self, mailbox, readonly=True):
+            assert readonly is True
+            return select_status, []
+
+        def logout(self):
+            return "BYE"
+
+    monkeypatch.setattr(
+        providers, "_connect", lambda account: (FakeSentIMAP(), "unused")
+    )
+    with pytest.raises(RuntimeError, match=expected_message):
+        providers.sync_icloud_sent(db, account)
+
+    db.rollback()
+    assert db.query(ExternalSentMessage).filter(
+        ExternalSentMessage.account_id == account.id
+    ).count() == 0
+    db.close()
+    engine.dispose()
+
+
+def test_icloud_sent_folder_discovery_accepts_sent_alias(monkeypatch):
+    from app.models import ExternalSentMessage
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    db = factory()
+    user = User(email="icloud-sent-alias@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id,
+        provider="icloud",
+        email="owner@example.test",
+        encrypted_secret="unused",
+        connection_status="connected",
+    )
+    db.add(account)
+    db.commit()
+
+    class FakeSentIMAP:
+        def __init__(self):
+            self.selected = []
+        def list(self):
+            return "OK", [
+                b'(\\\\HasNoChildren) "/" "INBOX"',
+                b'(\\\\HasNoChildren) "/" "Sent"',
+            ]
+        def select(self, mailbox, readonly=True):
+            self.selected.append(mailbox)
+            return ("OK", [b"0"]) if mailbox == '"Sent"' else ("NO", [])
+        def uid(self, *args):
+            if args[0] == "SEARCH":
+                return "OK", [b""]
+            raise AssertionError(args)
+        def logout(self):
+            return "BYE"
+
+    fake = FakeSentIMAP()
+    monkeypatch.setattr(providers, "_connect", lambda account: (fake, "unused"))
+    assert providers.sync_icloud_sent(db, account) == 0
+    assert fake.selected == ['"Sent"']
+    assert db.query(ExternalSentMessage).filter(
+        ExternalSentMessage.account_id == account.id
+    ).count() == 0
+    db.close()
+    engine.dispose()
