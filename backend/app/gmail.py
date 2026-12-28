@@ -196,9 +196,17 @@ def sync_gmail(db: Session, account: EmailAccount, limit: int = 500) -> int:
 def sync_gmail_trash(db: Session, account: EmailAccount, days: int = 90, limit: int = 500) -> int:
     """Reconcile stored messages against Gmail's Trash label."""
     from .models import EmailActionJob
-    after = int((datetime.now(timezone.utc) - timedelta(days=days)).timestamp())
-    data = gmail_request(db, account, "GET", "/messages",
-                         params={"q": f"in:trash after:{after}", "maxResults": min(limit, 500)})
+    if account.gmail_trash_page_token and account.gmail_trash_query:
+        query = account.gmail_trash_query
+        page_token = account.gmail_trash_page_token
+    else:
+        after = int((datetime.now(timezone.utc) - timedelta(days=days)).timestamp())
+        query = f"in:trash after:{after}"
+        page_token = None
+    params = {"q": query, "maxResults": min(limit, 500)}
+    if page_token:
+        params["pageToken"] = page_token
+    data = gmail_request(db, account, "GET", "/messages", params=params)
     changed = 0
     for item in data.get("messages", []):
         provider_id = item.get("id")
@@ -221,6 +229,13 @@ def sync_gmail_trash(db: Session, account: EmailAccount, days: int = 90, limit: 
         for job in jobs:
             job.status = "succeeded"
             job.last_error = ""
+    next_page_token = data.get("nextPageToken")
+    if next_page_token:
+        account.gmail_trash_query = query
+        account.gmail_trash_page_token = next_page_token
+    else:
+        account.gmail_trash_query = None
+        account.gmail_trash_page_token = None
     db.commit()
     return changed
 
@@ -280,7 +295,16 @@ def sync_gmail_sent(db: Session, account: EmailAccount, limit: int = 300) -> int
     if last.tzinfo is None:
         last = last.replace(tzinfo=timezone.utc)
     after = int((last - timedelta(days=2)).timestamp())
-    data = gmail_request(db, account, "GET", "/messages", params={"q": f"in:sent after:{after}", "maxResults": min(limit, 500)})
+    if account.gmail_sent_page_token and account.gmail_sent_query:
+        query = account.gmail_sent_query
+        page_token = account.gmail_sent_page_token
+    else:
+        query = f"in:sent after:{after}"
+        page_token = None
+    params = {"q": query, "maxResults": min(limit, 500)}
+    if page_token:
+        params["pageToken"] = page_token
+    data = gmail_request(db, account, "GET", "/messages", params=params)
     imported = 0
     for item in data.get("messages", []):
         provider_id = item["id"]
@@ -303,6 +327,13 @@ def sync_gmail_sent(db: Session, account: EmailAccount, limit: int = 300) -> int
             body_text=parsed["body"], body_html=parsed["body_html"], sent_at=sent_at,
             has_attachments=parsed["has_attachments"]))
         imported += 1
+    next_page_token = data.get("nextPageToken")
+    if next_page_token:
+        account.gmail_sent_query = query
+        account.gmail_sent_page_token = next_page_token
+    else:
+        account.gmail_sent_query = None
+        account.gmail_sent_page_token = None
     db.commit()
     return imported
 

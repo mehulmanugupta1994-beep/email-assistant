@@ -86,5 +86,9 @@ def init_db():
         "icloud_sync_since": "VARCHAR(32)",
         "icloud_sync_uidvalidity": "VARCHAR(128)",
         "gmail_sync_page_token": "TEXT",
-        "gmail_sync_query": "TEXT"
+        "gmail_sync_query": "TEXT",
+        "gmail_sent_page_token": "TEXT",
+        "gmail_sent_query": "TEXT",
+        "gmail_trash_page_token": "TEXT",
+        "gmail_trash_query": "TEXT"
     })

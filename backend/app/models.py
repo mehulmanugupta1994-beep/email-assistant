@@ -39,6 +39,10 @@ class EmailAccount(Base):
     icloud_sync_uidvalidity: Mapped[str | None] = mapped_column(String(128), nullable=True)
     gmail_sync_page_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     gmail_sync_query: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gmail_sent_page_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gmail_sent_query: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gmail_trash_page_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gmail_trash_query: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (Index("ix_account_user_email", "user_id", "email", unique=True),)
 
