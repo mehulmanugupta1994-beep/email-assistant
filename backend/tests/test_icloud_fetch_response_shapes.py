@@ -143,14 +143,15 @@ def test_secondary_icloud_folder_fetch_failures_are_not_silently_ignored(
 
 
 @pytest.mark.parametrize(
-    ("folders", "select_status", "expected_message"),
+    ("list_status", "folders", "select_status", "expected_message"),
     [
-        ([], "OK", "Could not identify the iCloud Sent folder"),
-        ([b'(\\\\HasNoChildren) "/" "Sent Messages"'], "NO", "Sent folder could not be opened"),
+        ("OK", [], "OK", "Could not identify the iCloud Sent folder"),
+        ("NO", [], "OK", "Could not list iCloud folders"),
+        ("OK", [b'(\\\\HasNoChildren) "/" "Sent Messages"'], "NO", "Sent folder could not be opened"),
     ],
 )
 def test_icloud_sent_folder_discovery_fails_closed_when_unavailable(
-    monkeypatch, folders, select_status, expected_message
+    monkeypatch, list_status, folders, select_status, expected_message
 ):
     from app.models import ExternalSentMessage
 
@@ -177,7 +178,7 @@ def test_icloud_sent_folder_discovery_fails_closed_when_unavailable(
 
     class FakeSentIMAP:
         def list(self):
-            return "OK", folders
+            return list_status, folders
 
         def select(self, mailbox, readonly=True):
             assert readonly is True
