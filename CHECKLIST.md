@@ -1,5 +1,28 @@
 # Delivery checklist — Email Assistant
 
+**Status verified on 28 December 2026, after PR #88.** PR #88 is merged as `6354b5b488c8fc0932824d4ad44fe5d0f4b5f2ab`; post-merge CI run #584 passed all validation and Docker build steps; Render deployment `dep-dcp02im1egvs73c5nrjg` for the same commit is live. Render health checks returned HTTP 200. This is deployment verification, not live mailbox acceptance.
+
+## Latest completed reliability work
+
+- Worker database-transaction recovery (PR #88): roll back a failed SQLAlchemy session, reload job/account state, and safely record bounded retry or terminal failure. Regression test verifies retry state and ActivityLog after simulated `IntegrityError`.
+- iCloud Trash/Sent FETCH fail-closed handling (PR #87).
+- iCloud Inbox UID FETCH failure retry handling (PR #86).
+- Stale sync-job recovery regression coverage (PR #85).
+- Race-safe scheduled sync occurrence claims (PR #84).
+- Malformed nested email HTML sanitisation hardening (PR #83) and adversarial sanitizer coverage (PR #82).
+- Per-user default-off private-email AI consent gates (PR #81).
+
+## Still pending
+
+- **Owner configuration:** GitHub worker-dispatch token in Render; Gmail OAuth credentials if Gmail is required; Apple Shortcut installation/enrolment.
+- **Live provider acceptance:** connect a non-critical mailbox and test sync, read/unread, Trash, thread retrieval, reply, forward and outbound send.
+- **AI integration:** keep blocked pending commercial approval and a compliant architecture. Do not add paid API/credit fallbacks.
+- **Operational acceptance:** perform an off-device encrypted backup and non-production restore drill; complete independent security review.
+
+---
+
+# Delivery checklist — Email Assistant
+
 Status verified on 28 December 2026. PR #87 is merged, its full CI run #52233627346 passed, and Render deployment `dep-dcovtrs9v7es73e20v50` is live. CI and deployment success do not prove live provider acceptance or Google Cloud deployment.
 
 | Area | Status | Notes |
