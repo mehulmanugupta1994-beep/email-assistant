@@ -1,6 +1,6 @@
 # Delivery checklist — Email Assistant
 
-**Status verified on 28 December 2026, after PR #89.** PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`. Its PR CI run #585 passed the complete validation suite, including backend/PostgreSQL integration, frontend, shell, backup/restore, Drive helper compilation and Docker image build. Post-merge CI run #586 and the corresponding Render deployment were still in progress at the latest check. This is not live mailbox acceptance.
+**Status verified on 28 December 2026, after PR #89 and documentation PR #90.** PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`; PR CI run #585 and post-merge CI run #586 both passed the full validation suite. Render deployment `dep-dcp0v4gm7kps73a1voq0` for the application change is live with HTTP 200 health checks. Documentation PR #90 is merged and Render deployment `dep-dcp0vlgm7kps73a20avg` is live. GitHub Pages run #130 was still in progress at the latest check. None of these results constitutes live mailbox acceptance.
 
 ## Latest completed reliability work
 
@@ -20,13 +20,7 @@
 - **AI integration:** keep blocked pending commercial approval and a compliant architecture. Do not add paid API/credit fallbacks.
 - **Operational acceptance:** perform an off-device encrypted backup and non-production restore drill; complete independent security review.
 
-
-# Delivery checklist — Email Assistant
-
-Status verified on 28 December 2026. PR #87 is merged, its full CI run #52233627346 passed, and Render deployment `dep-dcovtrs9v7es73e20v50` is live. CI and deployment success do not prove live provider acceptance or Google Cloud deployment.
-
-| Area | Status | Notes |
-|---|---|---|
+---|---|
 | React dashboard and FastAPI API | Built | Render currently serves the dashboard/API at https://email-assistant-mehul.onrender.com. Cloud Run image is prepared but not deployed. |
 | PostgreSQL-compatible database layer | Built | Accepts Neon pooled PostgreSQL URL and adds TLS when absent. |
 | User login and encrypted mailbox credentials | Built | PBKDF2 password hashing, HttpOnly/Secure/SameSite session cookie in production, encrypted provider credentials and single-user bootstrap. |
