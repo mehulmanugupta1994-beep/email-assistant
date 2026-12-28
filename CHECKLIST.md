@@ -1,6 +1,6 @@
 # Delivery checklist — Email Assistant
 
-**Status verified on 28 December 2026, after PR #89 and documentation PR #90.** PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`; PR CI run #585 and post-merge CI run #586 both passed the full validation suite. Render deployment `dep-dcp0v4gm7kps73a1voq0` for the application change is live with HTTP 200 health checks. Documentation PR #90 is merged and Render deployment `dep-dcp0vlgm7kps73a20avg` is live. GitHub Pages run #130 was still in progress at the latest check. None of these results constitutes live mailbox acceptance.
+**Status verified on 28 December 2026, after PR #91 and a live scheduled iCloud worker run.** PR #89's CI runs #585 and #586 passed; PR #91 Pages run #131 passed build and deploy; Render deployment `dep-dcp10861egvs73c6ss3g` for main `7f99a55011977c73e36651546840ffb95ae083b2` is live. Scheduled worker run #268 (`52251961451`) connected to Neon and completed iCloud account #1 sync job #160 on attempt 1. This verifies scheduled iCloud sync execution, not all mailbox actions or delivery.
 
 ## Latest completed reliability work
 
@@ -96,3 +96,12 @@ Render deployment is verified, but Google Cloud Run deployment and live provider
 - PR #87 CI run #52233627346 passed the complete validation workflow, including backend/PostgreSQL, frontend, shell, backup/restore, Drive helper compilation and Docker build.
 - Render deployment `dep-dcovtrs9v7es73e20v50` for the merge commit is confirmed `live`. This confirms deployment, not live mailbox connectivity or message delivery.
 - No mailbox credentials were used and no email was sent during this work. Owner-side configuration and controlled provider acceptance remain pending.
+
+
+## Additional live verification — 28 December 2026
+
+- GitHub Actions scheduled mailbox run #268 (run ID `52251961451`) completed successfully on current main. The workflow's secret preflight passed, dependencies installed, and the scheduled worker ran against Neon.
+- Worker logs: queued one due scheduled sync; iCloud account #1 job #160 completed on attempt 1; worker processed one job and exited normally. No email was sent. Background Gemini summaries, Groq and Cloudflare AI remained disabled.
+- Render Environment audit checked variable names only (never values). Required database and field-encryption variables are present. `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are not listed on the service. Scheduled GitHub Actions worker execution is working; the missing Render token affects immediate worker dispatch from Sync Now, not the scheduled fallback. Gmail OAuth remains unavailable until its credentials are configured.
+- PR #91 Pages workflow run #131 completed successfully across build, artifact upload and deploy jobs. Render main deployment `dep-dcp10861egvs73c6ss3g` is live.
+- Still pending: Render GitHub dispatch token for immediate Sync Now; Gmail OAuth if desired; controlled tests of provider read/unread, Trash, restore, thread retrieval, replies, forwards and outbound sends; Apple Shortcut installation/enrolment; approved commercial AI architecture; encrypted off-device backup/restore drill and independent security review.
