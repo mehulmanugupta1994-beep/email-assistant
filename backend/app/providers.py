@@ -231,11 +231,14 @@ def sync_icloud_trash(db: Session, account: EmailAccount, days: int = 90) -> int
             raise RuntimeError("iCloud Trash search failed.")
         for uid in (data[0] or b"").split():
             status, payload = client.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
-            if status != "OK" or not payload:
+            if status != "OK":
+                raise RuntimeError("iCloud Trash message fetch failed; reconciliation must retry.")
+            if not payload:
+                # The message may have been expunged after SEARCH and before FETCH.
                 continue
             raw = next((item[1] for item in payload if isinstance(item, tuple)), b"")
             if not raw:
-                continue
+                raise RuntimeError("iCloud Trash message fetch returned an invalid response.")
             message_id = (email.message_from_bytes(raw).get("Message-ID") or "").strip()
             if not message_id:
                 continue
@@ -345,9 +348,15 @@ def sync_icloud_sent(db: Session, account: EmailAccount, limit: int = 300) -> in
         imported = 0
         for uid in (data[0] or b"").split()[-limit:]:
             status, payload = client.uid("FETCH", uid, "(BODY.PEEK[])")
-            if status != "OK" or not payload or not isinstance(payload[0], tuple):
+            if status != "OK":
+                raise RuntimeError("iCloud Sent message fetch failed; reconciliation must retry.")
+            if not payload:
+                # The message may have been expunged after SEARCH and before FETCH.
                 continue
-            parsed = email.message_from_bytes(payload[0][1])
+            row = next((item for item in payload if isinstance(item, tuple) and len(item) >= 2), None)
+            if row is None or not isinstance(row[1], bytes):
+                raise RuntimeError("iCloud Sent message fetch returned an invalid response.")
+            parsed = email.message_from_bytes(row[1])
             message_id = (parsed.get("Message-ID") or "").strip() or f"icloud-sent-uid-{uid.decode(errors='ignore')}"
             if db.scalar(select(ExternalSentMessage).where(ExternalSentMessage.account_id == account.id, ExternalSentMessage.provider_message_id == message_id)):
                 continue
