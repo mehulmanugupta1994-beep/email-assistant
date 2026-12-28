@@ -7,11 +7,12 @@
 ## Latest verified checkpoint — PR #89
 
 - PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`. It makes Gmail OAuth state single-use under concurrent callbacks by atomically claiming the state before exchanging the authorisation code; missing, unknown, expired and replayed states are rejected.
-- Added regression tests for single-use, expiry and unknown/missing OAuth states. PR CI run #585 (run ID `52247266145`) completed successfully across backend/PostgreSQL tests, frontend build/session test, shell validation, backup/restore, Drive helper compilation and Docker image build.
-- Post-merge CI run #586 (run ID `52248058397`) was still running at the latest check; do not mark post-merge validation complete until GitHub reports success.
-- Render deployment `dep-dcp0v4gm7kps73a1voq0` for the merge commit was building/updating at the latest check. Do not describe this commit as live until Render reports `live` and the health endpoint returns HTTP 200.
-- Render service: https://email-assistant-mehul.onrender.com. Deployment and health checks do not prove mailbox connectivity or email delivery.
-- The prior PR #88 reliability fixes remain merged and deployed; PR #89 adds OAuth callback replay/concurrency protection.
+- Added regression tests for single-use, expiry and unknown/missing OAuth states. PR CI run #585 (run ID `52247266145`) passed the full validation suite.
+- Post-merge CI run #586 (run ID `52248058397`) also completed successfully. Backend/PostgreSQL tests, frontend build/session test, shell validation, backup/restore, Drive helper compilation and Docker image build all passed.
+- Render deployment `dep-dcp0v4gm7kps73a1voq0` for the application merge commit is `live`. Render logs confirm application startup completed and repeated `GET /api/health` responses returned HTTP 200.
+- Documentation PR #90 is merged as `3823139ea1d2ff7dc2da818dd62ee587d5e5b5b7`; Render deployment `dep-dcp0vlgm7kps73a20avg` for the updated handoff/checklist is also `live`.
+- GitHub Pages run #130 for the documentation commit was still in progress at the latest check. Do not mark Pages deployment complete until it reports success.
+- Render service: https://email-assistant-mehul.onrender.com. Application health and deployment success do not prove mailbox connectivity or email delivery.
 - No mailbox credentials were used and no email was sent during this work.
 
 ## Remaining owner-side acceptance blockers
