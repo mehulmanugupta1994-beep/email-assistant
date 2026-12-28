@@ -1,3 +1,17 @@
+## Latest verified checkpoint — 28 December 2026 (PR #93)
+
+- [x] PR #93 merged as `fae14e8c19b0aeee0ec66de90be6747c80fd0a4e`; iCloud Sent-folder discovery now handles common aliases and fails closed on LIST/missing/unopenable Sent folder.
+- [x] PR CI run #588 (`52257573417`) passed backend/PostgreSQL, frontend, shell, backup/restore, Drive helper and Docker checks.
+- [ ] Render deployment `dep-dcp1vcjbc2fs7391nl90` was building at 08:37 UTC; verify `live` and health before marking deployed.
+- [ ] Add Render GitHub worker-dispatch token (Actions: Read and write) directly in Render.
+- [ ] Configure Gmail OAuth only if Gmail is required.
+- [ ] Install/enrol Apple Shortcut and test Notes/Reminders end to end.
+- [ ] Run non-critical live mailbox acceptance for sync, thread, read/unread, Trash, reply, forward and outbound send.
+- [ ] Keep AI blocked until commercial integration approval and compliant architecture; maintain explicit consent gates and no paid fallback.
+- [ ] Complete encrypted off-device backup/restore drill and independent security review.
+
+---
+
 # Delivery checklist — Email Assistant
 
 **Status verified on 28 December 2026, after PR #91 and a live scheduled iCloud worker run.** PR #89's CI runs #585 and #586 passed; PR #91 Pages run #131 passed build and deploy; Render deployment `dep-dcp10861egvs73c6ss3g` for main `7f99a55011977c73e36651546840ffb95ae083b2` is live. Scheduled worker run #268 (`52251961451`) connected to Neon and completed iCloud account #1 sync job #160 on attempt 1. This verifies scheduled iCloud sync execution, not all mailbox actions or delivery.
