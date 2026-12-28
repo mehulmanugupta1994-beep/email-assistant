@@ -123,6 +123,26 @@ def gmail_request(db: Session, account: EmailAccount, method: str, path: str,
         raise RuntimeError(f"Gmail API request failed with HTTP {response.status_code}.")
     return response.json() if response.content else {}
 
+
+def _gmail_list_page(db: Session, account: EmailAccount, query: str,
+                     page_token: str | None = None, max_results: int = 500) -> tuple[dict, bool]:
+    """Fetch a Gmail list page, restarting once when its saved page token expired.
+
+    Gmail page tokens are not durable across every mailbox mutation. Restarting the
+    same query from its first page is safe because importers deduplicate provider IDs.
+    Other HTTP errors retain the normal worker retry path.
+    """
+    params = {"q": query, "maxResults": max(1, min(max_results, 500))}
+    if page_token:
+        params["pageToken"] = page_token
+    try:
+        return gmail_request(db, account, "GET", "/messages", params=params), False
+    except RuntimeError as exc:
+        if not page_token or str(exc) != "Gmail API request failed with HTTP 400.":
+            raise
+        params.pop("pageToken", None)
+        return gmail_request(db, account, "GET", "/messages", params=params), True
+
 def sync_gmail(db: Session, account: EmailAccount, limit: int = 500) -> int:
     if account.gmail_sync_page_token and account.gmail_sync_query:
         query = account.gmail_sync_query
@@ -142,7 +162,10 @@ def sync_gmail(db: Session, account: EmailAccount, limit: int = 500) -> int:
         params = {"q": query, "maxResults": min(100, limit - len(message_ids))}
         if page_token:
             params["pageToken"] = page_token
-        data = gmail_request(db, account, "GET", "/messages", params=params)
+        data, restarted = _gmail_list_page(db, account, query, page_token, max_results=min(100, limit - len(message_ids)))
+        if restarted:
+            page_token = None
+            account.gmail_sync_page_token = None
         message_ids.extend(item["id"] for item in data.get("messages", []))
         page_token = data.get("nextPageToken")
         if not page_token:
@@ -203,10 +226,10 @@ def sync_gmail_trash(db: Session, account: EmailAccount, days: int = 90, limit: 
         after = int((datetime.now(timezone.utc) - timedelta(days=days)).timestamp())
         query = f"in:trash after:{after}"
         page_token = None
-    params = {"q": query, "maxResults": min(limit, 500)}
-    if page_token:
-        params["pageToken"] = page_token
-    data = gmail_request(db, account, "GET", "/messages", params=params)
+    data, restarted = _gmail_list_page(db, account, query, page_token, max_results=limit)
+    if restarted:
+        page_token = None
+        account.gmail_trash_page_token = None
     changed = 0
     for item in data.get("messages", []):
         provider_id = item.get("id")
@@ -301,10 +324,10 @@ def sync_gmail_sent(db: Session, account: EmailAccount, limit: int = 300) -> int
     else:
         query = f"in:sent after:{after}"
         page_token = None
-    params = {"q": query, "maxResults": min(limit, 500)}
-    if page_token:
-        params["pageToken"] = page_token
-    data = gmail_request(db, account, "GET", "/messages", params=params)
+    data, restarted = _gmail_list_page(db, account, query, page_token, max_results=limit)
+    if restarted:
+        page_token = None
+        account.gmail_sent_page_token = None
     imported = 0
     for item in data.get("messages", []):
         provider_id = item["id"]
