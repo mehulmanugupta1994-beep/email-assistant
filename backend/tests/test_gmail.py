@@ -188,3 +188,83 @@ def test_sync_gmail_restored_reconciles_only_messages_back_in_inbox(monkeypatch)
 
     db.close()
     engine.dispose()
+
+
+
+def test_gmail_sent_and_trash_pagination_resume_from_saved_page_tokens(monkeypatch):
+    from datetime import datetime, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.db import Base
+    from app.models import User, EmailAccount, EmailMessage, ExternalSentMessage
+    from app import gmail
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()
+    user = User(email="pagination@example.test", password_hash="test")
+    db.add(user)
+    db.flush()
+    account = EmailAccount(
+        user_id=user.id, provider="gmail", email="owner@example.test",
+        connection_status="connected",
+    )
+    db.add(account)
+    db.flush()
+    db.add(EmailMessage(
+        user_id=user.id, account_id=account.id, provider_message_id="trash-1",
+        thread_key="thread-trash", sender="sender@example.test", subject="Trash",
+        received_at=datetime.now(timezone.utc), is_trashed=False,
+    ))
+    db.commit()
+
+    calls = []
+    def fake_request(db_arg, account_arg, method, path, params=None, json_body=None):
+        calls.append((path, dict(params or {})))
+        if path == "/messages" and params["q"].startswith("in:sent"):
+            if params.get("pageToken") == "sent-page-2":
+                return {"messages": [{"id": "sent-2"}]}
+            return {"messages": [{"id": "sent-1"}], "nextPageToken": "sent-page-2"}
+        if path.startswith("/messages/") and path != "/messages":
+            provider_id = path.rsplit("/", 1)[-1]
+            return {
+                "id": provider_id, "threadId": "thread-" + provider_id,
+                "internalDate": "1790000000000",
+                "payload": {
+                    "mimeType": "text/plain",
+                    "headers": [
+                        {"name": "From", "value": "owner@example.test"},
+                        {"name": "To", "value": "recipient@example.test"},
+                        {"name": "Subject", "value": provider_id},
+                    ],
+                    "body": {"data": encoded("sent body")},
+                },
+            }
+        if path == "/messages" and params["q"].startswith("in:trash"):
+            if params.get("pageToken") == "trash-page-2":
+                return {"messages": [{"id": "trash-1"}]}
+            return {"messages": [], "nextPageToken": "trash-page-2"}
+        raise AssertionError((path, params))
+
+    monkeypatch.setattr(gmail, "gmail_request", fake_request)
+    assert gmail.sync_gmail_sent(db, account, limit=1) == 1
+    assert account.gmail_sent_page_token == "sent-page-2"
+    assert gmail.sync_gmail_sent(db, account, limit=1) == 1
+    assert account.gmail_sent_page_token is None
+    assert db.query(ExternalSentMessage).filter_by(account_id=account.id).count() == 2
+
+    assert gmail.sync_gmail_trash(db, account, limit=1) == 0
+    assert account.gmail_trash_page_token == "trash-page-2"
+    assert gmail.sync_gmail_trash(db, account, limit=1) == 1
+    assert account.gmail_trash_page_token is None
+    restored = db.query(EmailMessage).filter_by(provider_message_id="trash-1").one()
+    assert restored.is_trashed is True
+    assert calls[1][1]["pageToken"] == "sent-page-2"
+    assert calls[3][1]["pageToken"] == "trash-page-2"
+    db.close()
+    engine.dispose()
