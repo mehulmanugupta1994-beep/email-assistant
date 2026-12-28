@@ -4,15 +4,15 @@
 **Repository:** https://github.com/mehulmanugupta1994-beep/email-assistant  
 **Default branch:** `main`
 
-## Latest verified checkpoint — PR #88
+## Latest verified checkpoint — PR #89
 
-- PR #88 is merged as `6354b5b488c8fc0932824d4ad44fe5d0f4b5f2ab`. It fixes worker recovery after database transaction errors: the worker rolls back the failed session, reloads the sync job/account, and then records a bounded retry or terminal failure.
-- Regression test covers a simulated SQLAlchemy `IntegrityError` and verifies the job is queued for retry and a warning ActivityLog is persisted.
-- Post-merge GitHub Actions CI run #584 (run ID `52239498818`) completed successfully. The full validation job and Docker build passed; build and deployment checks also passed.
-- Render deployment `dep-dcp02im1egvs73c5nrjg` for this exact commit is `live` (finished 28 December 2026 at 06:27:59 UTC). Render logs show successful health checks (HTTP 200) and the service-live confirmation.
-- Render service: https://email-assistant-mehul.onrender.com. This verifies application deployment and health, not mailbox connectivity or email delivery.
-- No open pull requests or open GitHub issues were present at this checkpoint.
-- Next independent work should continue with specification-to-implementation review, security/reliability gaps, and docs. Do not claim mailbox acceptance until the owner configures credentials and runs controlled tests.
+- PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`. It makes Gmail OAuth state single-use under concurrent callbacks by atomically claiming the state before exchanging the authorisation code; missing, unknown, expired and replayed states are rejected.
+- Added regression tests for single-use, expiry and unknown/missing OAuth states. PR CI run #585 (run ID `52247266145`) completed successfully across backend/PostgreSQL tests, frontend build/session test, shell validation, backup/restore, Drive helper compilation and Docker image build.
+- Post-merge CI run #586 (run ID `52248058397`) was still running at the latest check; do not mark post-merge validation complete until GitHub reports success.
+- Render deployment `dep-dcp0v4gm7kps73a1voq0` for the merge commit was building/updating at the latest check. Do not describe this commit as live until Render reports `live` and the health endpoint returns HTTP 200.
+- Render service: https://email-assistant-mehul.onrender.com. Deployment and health checks do not prove mailbox connectivity or email delivery.
+- The prior PR #88 reliability fixes remain merged and deployed; PR #89 adds OAuth callback replay/concurrency protection.
+- No mailbox credentials were used and no email was sent during this work.
 
 ## Remaining owner-side acceptance blockers
 
@@ -21,6 +21,7 @@
 3. Install/enrol the Apple Shortcut on a Mac/iPhone and verify native Notes/Reminders creation.
 4. Run live provider acceptance using a non-critical mailbox: sync, read/unread, Trash, full thread, reply, forward and outbound send.
 5. Obtain approval and confirm a compliant architecture before enabling any commercial AI integration. Private-email AI remains disabled by default and fail-closed; do not add paid API fallbacks.
+6. Perform an off-device encrypted backup and non-production restore drill, and complete independent security review.
 
 ## Historical project record
 
