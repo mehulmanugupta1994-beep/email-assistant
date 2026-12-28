@@ -4,16 +4,16 @@
 **Repository:** https://github.com/mehulmanugupta1994-beep/email-assistant  
 **Default branch:** `main`
 
-## Latest verified checkpoint — PR #89
+## Latest verified checkpoint — 28 December 2026
 
-- PR #89 is merged as `04a1410b6eab3ee3492cda5366a3a9499b802064`. It makes Gmail OAuth state single-use under concurrent callbacks by atomically claiming the state before exchanging the authorisation code; missing, unknown, expired and replayed states are rejected.
-- Added regression tests for single-use, expiry and unknown/missing OAuth states. PR CI run #585 (run ID `52247266145`) passed the full validation suite.
-- Post-merge CI run #586 (run ID `52248058397`) also completed successfully. Backend/PostgreSQL tests, frontend build/session test, shell validation, backup/restore, Drive helper compilation and Docker image build all passed.
-- Render deployment `dep-dcp0v4gm7kps73a1voq0` for the application merge commit is `live`. Render logs confirm application startup completed and repeated `GET /api/health` responses returned HTTP 200.
-- Documentation PR #90 is merged as `3823139ea1d2ff7dc2da818dd62ee587d5e5b5b7`; Render deployment `dep-dcp0vlgm7kps73a20avg` for the updated handoff/checklist is also `live`.
-- GitHub Pages run #130 for the documentation commit was still in progress at the latest check. Do not mark Pages deployment complete until it reports success.
-- Render service: https://email-assistant-mehul.onrender.com. Application health and deployment success do not prove mailbox connectivity or email delivery.
-- No mailbox credentials were used and no email was sent during this work.
+- Current `main` is `7f99a55011977c73e36651546840ffb95ae083b2`, containing merged PRs #89–#91. PR #89's Gmail OAuth state-consumption fix passed PR CI run #585 and post-merge CI run #586; backend/PostgreSQL, frontend, shell, backup/restore, Drive helper compilation and Docker validation all passed.
+- PR #91 GitHub Pages workflow run #131 (run ID `52248408491`) is now complete: build, artifact upload and deployment jobs all succeeded.
+- Render deployment `dep-dcp10861egvs73c6ss3g` for the current main commit is confirmed `live`; Render event history records successful build and deployment at 07:31:48 UTC on 28 December 2026.
+- **Live background worker evidence:** GitHub Actions scheduled mailbox run #268 (run ID `52251961451`, 07:55:45–07:57:05 UTC) completed successfully. The required Neon and field-encryption secrets were present, dependencies installed, and `python -m app.worker --scheduled-once` ran. Logs show one scheduled sync job queued, then job #160 for iCloud account #1 completed on attempt 1; the worker finished after processing one job. This verifies a real scheduled iCloud sync job completed, not merely that the workflow YAML passed.
+- The scheduled worker's AI background summary flag was explicitly false; Groq and Cloudflare AI were disabled. The successful mailbox run did not use AI or send email.
+- Render environment-variable name audit (values were not retrieved) shows the service has Neon, field encryption and Gemini configuration keys, but does not list `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`. Gmail OAuth remains unconfigured on Render. The GitHub Actions worker is operational without Render dispatch; the missing dispatch token only affects immediate Sync Now worker triggering from the Render web service.
+- GitHub currently reports no open pull requests and no open issues.
+- No email was sent during this verification. The scheduled worker's completed sync is not a full acceptance test of read/unread, Trash, full-thread retrieval, reply, forward or outbound send.
 
 ## Remaining owner-side acceptance blockers
 
