@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from sqlalchemy import select, desc, func, update
+from sqlalchemy import select, desc, func, update, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -429,10 +429,42 @@ def add_account(data: AccountIn, user: User = Depends(current_user), db: Session
     worker_triggered = _try_trigger_mailbox_worker()
     return {"id": account.id, "status": "verification_queued", "worker_triggered": worker_triggered}
 
+def _consume_gmail_oauth_state(db: Session, state: str | None) -> OAuthState | None:
+    """Atomically claim a one-time OAuth state before exchanging its code.
+
+    A conditional UPDATE makes the claim safe across concurrent callbacks and
+    works on both PostgreSQL and SQLite. The commit happens before network I/O.
+    """
+    if not state:
+        return None
+    now = datetime.now(timezone.utc)
+    claim = db.execute(
+        update(OAuthState)
+        .where(OAuthState.state == state, OAuthState.used.is_(False))
+        .values(used=True)
+    )
+    if claim.rowcount != 1:
+        db.rollback()
+        return None
+    saved = db.scalar(select(OAuthState).where(OAuthState.state == state))
+    db.commit()
+    if not saved:
+        return None
+    expires_at = saved.expires_at
+    expires_at = expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at.astimezone(timezone.utc)
+    return saved if expires_at >= now else None
+
+
 @app.get("/api/oauth/gmail/start")
 def gmail_oauth_start(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not settings.google_client_id or not settings.google_client_secret:
         raise HTTPException(503, "Gmail OAuth is not configured. Add Google OAuth client credentials to the private server environment.")
+    now = datetime.now(timezone.utc)
+    # OAuth state records are short-lived. Remove consumed and long-expired
+    # entries during a new flow so abandoned authorisations cannot accumulate.
+    db.execute(delete(OAuthState).where(
+        (OAuthState.used.is_(True)) | (OAuthState.expires_at < now - timedelta(days=1))
+    ))
     state = secrets.token_urlsafe(36)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -465,12 +497,9 @@ def gmail_oauth_callback(
         return RedirectResponse(finish + "?gmail=cancelled", status_code=302)
     if not code or not state:
         return RedirectResponse(finish + "?gmail=failed", status_code=302)
-    saved = db.scalar(select(OAuthState).where(OAuthState.state == state, OAuthState.used.is_(False)))
-    now = datetime.now(timezone.utc)
-    if not saved or (saved.expires_at.replace(tzinfo=timezone.utc) if saved.expires_at.tzinfo is None else saved.expires_at) < now:
+    saved = _consume_gmail_oauth_state(db, state)
+    if not saved:
         return RedirectResponse(finish + "?gmail=invalid_state", status_code=302)
-    saved.used = True
-    db.commit()
     try:
         token_response = httpx.post("https://oauth2.googleapis.com/token", data={
             "client_id": settings.google_client_id,
