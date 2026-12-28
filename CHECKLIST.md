@@ -1,3 +1,25 @@
+## Latest verified checkpoint — 28 December 2026 (PR #96 Gmail pagination release)
+
+- PR #96 merged to `main` as `58751227f24341ca874fc4974949e1dd05300087`.
+- Change: Gmail Sent and Trash reconciliation now persist independent query/page-token cursors on each account and resume across bounded worker runs. Startup-safe column additions support existing deployments. Inbox pagination behavior was not changed.
+- PR validation run #591 (run ID `52260406007`) passed all 15 validation stages: backend compilation and PostgreSQL tests, frontend build/session tests, shell validation, backup/restore tests, Drive helper compilation and Docker image build.
+- Post-merge CI run #592 (run ID `52260974967`) also passed all validation stages.
+- Render deployment `dep-dcp28029lscs73diu1qg` for the exact merge commit is confirmed `live`; Render event history records successful build and deployment at 08:56:07 UTC.
+- Render application logs after deployment show repeated `GET /api/health` responses with HTTP 200 (latest inspected: 09:11:11 UTC).
+- GitHub reports no open pull requests at this checkpoint. The recent issue listing contains merged PR #96 and earlier closed PRs; no separate open issue was surfaced.
+- This confirms automated validation, deployment and health checks only. Gmail OAuth is not configured in the direct Render service environment audit, so no live Gmail pagination acceptance was possible. No email was sent.
+
+## Current owner-side acceptance blockers
+
+1. Add the repository-scoped GitHub Actions worker-dispatch token directly in Render (Actions: Read and write) to enable immediate Sync Now dispatch. Never paste it into chat, issues or Git.
+2. Configure Google OAuth Web client ID/secret and callback URI in the appropriate Render environment (including linked environment groups) if Gmail connectivity is required.
+3. Install/enrol the Apple Shortcut on a Mac/iPhone and verify native Notes/Reminders creation and completion receipts.
+4. Run controlled provider acceptance using a non-critical mailbox: sync, full thread, read/unread, Trash, reply, forward and outbound send.
+5. Keep private-email AI disabled until commercial integration approval, compliant runtime/token architecture and explicit user consent are in place. Do not add paid API fallbacks.
+6. Complete an off-device encrypted backup/restore drill and independent security review.
+
+---
+
 ## Latest verified checkpoint — 28 December 2026 (PRs #93–#94)
 
 - [x] PR #93 iCloud Sent-folder reliability fix merged.
