@@ -243,7 +243,9 @@ def run_once() -> bool:
         job.status = "running"
         job.attempt_count = (job.attempt_count or 0) + 1
         db.commit()
-        account = db.get(EmailAccount, job.account_id)
+        job_id = job.id
+        account_id = job.account_id
+        account = db.get(EmailAccount, account_id)
         if not account or account.connection_status == "disconnected":
             job.status = "failed"
             job.details = "Account is disconnected."
@@ -275,18 +277,29 @@ def run_once() -> bool:
                 + (f" AI skipped: {enrichment['skipped']}." if enrichment.get("skipped") else "")
             )
         except Exception as exc:
+            # Provider helpers may commit their own bounded import batches, and a
+            # database exception can leave this Session in a failed-transaction
+            # state. Roll back the current unit of work before recording the retry.
+            # Reload both rows because rollback expires ORM state.
+            db.rollback()
+            job = db.get(SyncJob, job_id)
+            account = db.get(EmailAccount, account_id)
+            if job is None:
+                log.error("Sync job %s disappeared while handling a failed attempt.", job_id)
+                return True
             if job.attempt_count < MAX_SYNC_ATTEMPTS:
                 delay = retry_delay(job.attempt_count)
                 job.status = "queued"
                 job.available_at = datetime.now(timezone.utc) + delay
                 job.details = f"Sync attempt {job.attempt_count} failed ({type(exc).__name__}); retry queued."
                 log.warning("Sync attempt %s failed for account %s; retry in %s (%s)",
-                            job.attempt_count, account.id, delay, type(exc).__name__)
+                            job.attempt_count, account_id, delay, type(exc).__name__)
             else:
                 job.status = "failed"
                 job.details = f"Sync failed after {job.attempt_count} attempts ({type(exc).__name__}). Check account connection and server configuration."
-                account.connection_status = "error"
-                log.warning("Sync failed permanently for account %s (%s)", account.id, type(exc).__name__)
+                if account:
+                    account.connection_status = "error"
+                log.warning("Sync failed permanently for account %s (%s)", account_id, type(exc).__name__)
         db.add(ActivityLog(
             user_id=job.user_id, category="mailbox_sync",
             severity="error" if job.status == "failed" else ("warning" if job.status == "queued" else "info"),
