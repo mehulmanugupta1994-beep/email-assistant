@@ -2,14 +2,14 @@
 set -Eeuo pipefail
 
 # Encrypted logical backup for the Email Assistant Neon PostgreSQL database.
-# Requires: pg_dump, openssl, python3. DATABASE_URL is read from the environment.
+# Requires: pg_dump, python3 and the cryptography package. DATABASE_URL is read from the environment.
 # The database URL and passphrase are never printed or written to the backup.
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
   echo "ERROR: Set DATABASE_URL in your private shell environment." >&2
   exit 2
 fi
-for cmd in pg_dump openssl python3; do
+for cmd in pg_dump python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: Missing required command: $cmd" >&2; exit 2; }
 done
 
@@ -54,13 +54,10 @@ pg_dump --format=custom --no-owner --no-acl --file "$raw" "$pg_url"
 unset pg_url
 if [[ ! -s "$raw" ]]; then echo "ERROR: pg_dump produced an empty file." >&2; exit 1; fi
 
-if [[ -n "${BACKUP_PASSPHRASE:-}" ]]; then
-  echo "Encrypting backup using the configured secret."
-  printf '%s' "$BACKUP_PASSPHRASE" | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass stdin -in "$raw" -out "$out"
-else
-  echo "Encrypting backup. Enter a strong backup passphrase when prompted."
-  openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$raw" -out "$out"
-fi
+echo "Encrypting backup with authenticated AES-256-GCM."
+python3 "$(dirname "$0")/backup-crypto.py" encrypt "$raw" "$out"
+unset BACKUP_PASSPHRASE
+
 (
   cd "$BACKUP_DIR"
   sha256sum "$(basename "$out")" > "$(basename "$out").sha256"
