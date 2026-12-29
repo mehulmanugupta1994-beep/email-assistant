@@ -1,3 +1,23 @@
+## Latest verified checkpoint — 29 December 2026 (PR #98 release)
+
+- PR #98 merged to `main` as `a8f29f6de8fb85b4667b7489a260ad2f413e236d`: Gmail Inbox, Sent and Trash reconciliation now restart a bounded list request once without a saved page token when Gmail rejects that token with HTTP 400; non-400 failures still propagate. Sent and Trash retain independent durable cursors from PR #96.
+- PR validation run #593 (run ID `52294037829`) passed all validation stages. Post-merge CI run #594 (run ID `52333349082`) is now confirmed `success`, including backend/PostgreSQL tests, frontend build/session tests, shell validation, backup/restore, Drive helper compilation and Docker image build.
+- Render deployment `dep-dcp8j0a9lscs73dt06ag` for the exact PR #98 merge commit is confirmed `live` (finished 28 December 2026 at 16:09:12 UTC).
+- GitHub currently reports no open pull requests and no open issues.
+- Render direct service variable-name audit lists Neon/database and encryption configuration, plus Gemini configuration keys. It does not list `GITHUB_WORKER_TOKEN`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`; linked environment groups are not included in this audit. Do not inspect or disclose secret values.
+- No live Gmail mailbox acceptance was possible because Gmail OAuth is not configured in the direct service variable list. No email was sent. CI/deployment success is not proof of provider delivery or full account acceptance.
+
+## Remaining owner-side acceptance blockers
+
+1. Add the repository-scoped GitHub Actions worker-dispatch token directly in Render (Actions: Read and write) to enable immediate Sync Now dispatch. Never paste it into chat, issues or Git.
+2. Configure Google OAuth Web client ID/secret and callback URI in Render (including linked environment groups) if Gmail connectivity is required.
+3. Install/enrol the Apple Shortcut on a Mac/iPhone and verify native Notes/Reminders creation and completion receipts.
+4. Run controlled provider acceptance using a non-critical mailbox: sync, full thread, read/unread, Trash, reply, forward and outbound send. Verify provider state and delivery separately; never blindly retry an uncertain send.
+5. Keep private-email AI disabled until commercial integration approval, compliant runtime/token architecture and explicit user consent are in place. Do not add paid API fallbacks.
+6. Complete an off-device encrypted backup/restore drill and independent security review.
+
+---
+
 ## Latest verified checkpoint — 28 December 2026 (PR #96 Gmail pagination release)
 
 - PR #96 merged to `main` as `58751227f24341ca874fc4974949e1dd05300087`.
