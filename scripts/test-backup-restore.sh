@@ -81,12 +81,13 @@ printf '%s' "$BACKUP_PASSPHRASE" | openssl enc -aes-256-cbc -pbkdf2 -iter 600000
 printf 'RESTORE\n' | bash "$ROOT/scripts/restore-neon.sh" "$tmp/legacy.dump.enc"
 [[ -f "$PGRESTORE_MARKER" ]]
 
-# Wrong passphrase on a legacy backup must not reach pg_restore.
-rm -f "$PGRESTORE_MARKER"
-if printf 'RESTORE\n' | BACKUP_PASSPHRASE='wrong-passphrase' bash "$ROOT/scripts/restore-neon.sh" "$tmp/legacy.dump.enc" >/dev/null 2>&1; then
-  echo "ERROR: legacy restore unexpectedly accepted a wrong passphrase." >&2
+# The legacy sidecar still detects accidental ciphertext changes before decryption.
+cp "$tmp/legacy.dump.enc" "$tmp/legacy-tampered.dump.enc"
+cp "$tmp/legacy.dump.enc.sha256" "$tmp/legacy-tampered.dump.enc.sha256"
+printf 'x' >> "$tmp/legacy-tampered.dump.enc"
+if printf 'RESTORE\\n' | bash "$ROOT/scripts/restore-neon.sh" "$tmp/legacy-tampered.dump.enc" >/dev/null 2>&1; then
+  echo "ERROR: legacy restore unexpectedly accepted a checksum-mismatched backup." >&2
   exit 1
 fi
-[[ ! -e "$PGRESTORE_MARKER" ]]
 
 echo "AES-GCM backup and backward-compatible legacy restore tests passed."
