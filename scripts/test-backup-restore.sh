@@ -10,7 +10,7 @@ cat > "$tmp/bin/pg_dump" <<'SH'
 set -Eeuo pipefail
 [[ -f "$PGPASSFILE" ]]
 [[ "$(stat -c '%a' "$PGPASSFILE")" == "600" ]]
-grep -Fq 'host.example:5432:neondb:user:p@ss\\:word' "$PGPASSFILE"
+grep -Fq 'host.example:5432:neondb:user:p@ss\:word' "$PGPASSFILE"
 [[ "$*" != *'p@ss:word'* ]]
 out=""
 while (($#)); do
@@ -23,7 +23,7 @@ cat > "$tmp/bin/pg_restore" <<'SH'
 set -Eeuo pipefail
 [[ -f "$PGPASSFILE" ]]
 [[ "$(stat -c '%a' "$PGPASSFILE")" == "600" ]]
-grep -Fq 'host.example:5432:neondb:user:p@ss\\:word' "$PGPASSFILE"
+grep -Fq 'host.example:5432:neondb:user:p@ss\:word' "$PGPASSFILE"
 [[ "$*" != *'p@ss:word'* ]]
 restored=""
 for arg in "$@"; do restored="$arg"; done
@@ -48,10 +48,10 @@ fi
 
 # A correct passphrase must decrypt the backup and deliver the original dump
 # bytes to pg_restore.
-printf 'RESTORE\\n%s\\n' "$BACKUP_PASSPHRASE" | bash "$ROOT/scripts/restore-neon.sh" "$backup"
+printf 'RESTORE\n%s\n' "$BACKUP_PASSPHRASE" | bash "$ROOT/scripts/restore-neon.sh" "$backup"
 
 # A wrong passphrase must fail closed before pg_restore is invoked.
-if printf 'RESTORE\\nwrong-passphrase\\n' | bash "$ROOT/scripts/restore-neon.sh" "$backup" >/dev/null 2>&1; then
+if printf 'RESTORE\nwrong-passphrase\n' | bash "$ROOT/scripts/restore-neon.sh" "$backup" >/dev/null 2>&1; then
   echo "ERROR: restore unexpectedly accepted a wrong passphrase." >&2
   exit 1
 fi
@@ -60,7 +60,7 @@ fi
 cp "$backup" "$tmp/tampered.dump.enc"
 cp "$backup.sha256" "$tmp/tampered.dump.enc.sha256"
 printf 'x' >> "$tmp/tampered.dump.enc"
-if printf 'RESTORE\\n%s\\n' "$BACKUP_PASSPHRASE" | bash "$ROOT/scripts/restore-neon.sh" "$tmp/tampered.dump.enc" >/dev/null 2>&1; then
+if printf 'RESTORE\n%s\n' "$BACKUP_PASSPHRASE" | bash "$ROOT/scripts/restore-neon.sh" "$tmp/tampered.dump.enc" >/dev/null 2>&1; then
   echo "ERROR: restore unexpectedly accepted a checksum-mismatched backup." >&2
   exit 1
 fi
