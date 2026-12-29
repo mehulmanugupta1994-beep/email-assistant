@@ -3,11 +3,13 @@ set -Eeuo pipefail
 
 # Restore an encrypted Email Assistant dump into a target PostgreSQL database.
 # The target should be a NEW/EMPTY database. This does not drop existing objects.
-# Requires: pg_restore, openssl, python3. DATABASE_URL is the TARGET URL.
+# Requires: pg_restore, python3 and the cryptography package. DATABASE_URL is the TARGET URL.
 
 if [[ $# -ne 1 ]]; then echo "Usage: DATABASE_URL=... $0 /path/to/backup.dump.enc" >&2; exit 2; fi
 if [[ -z "${DATABASE_URL:-}" ]]; then echo "ERROR: Set target DATABASE_URL in your private shell." >&2; exit 2; fi
-for cmd in pg_restore openssl python3; do
+backup_passphrase="${BACKUP_PASSPHRASE:-}"
+unset BACKUP_PASSPHRASE
+for cmd in pg_restore python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: Missing required command: $cmd" >&2; exit 2; }
 done
 backup="$1"
@@ -23,8 +25,13 @@ umask 077
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 raw="$tmp/email-assistant.dump"
-echo "Decrypting backup. Enter its passphrase when prompted."
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$backup" -out "$raw"
+echo "Decrypting backup (AES-GCM preferred; legacy AES-CBC restore supported)."
+if [[ -n "$backup_passphrase" ]]; then
+  BACKUP_PASSPHRASE="$backup_passphrase" python3 "$(dirname "$0")/backup-crypto.py" decrypt "$backup" "$raw"
+else
+  python3 "$(dirname "$0")/backup-crypto.py" decrypt "$backup" "$raw"
+fi
+unset backup_passphrase
 pg_url="$(python3 - "$DATABASE_URL" "$tmp/pgpass" <<'PY'
 import os, sys
 from urllib.parse import urlsplit, unquote, parse_qs

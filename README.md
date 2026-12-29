@@ -21,6 +21,10 @@ Required secrets belong only in the relevant provider dashboards:
 
 **Encryption rule:** the Render application and GitHub worker must use the exact same field-encryption key to decrypt provider credentials stored in Neon. Never rotate or regenerate this key unless an intentional, verified re-encryption migration has been completed.
 
+## Database backup encryption
+
+New database backups use authenticated AES-256-GCM with PBKDF2-HMAC-SHA-256 key derivation. Restore automatically supports both this format and the older OpenSSL AES-CBC backup format; legacy CBC restores are explicitly warned as unauthenticated. See [backup encryption and recovery](docs/backup-encryption.md) for passphrase handling, compatibility and restore safety.
+
 ## Mailbox behaviour
 
 - iCloud uses IMAP/SMTP with an Apple app-specific password. Gmail uses Google OAuth and Gmail API; the app does not ask for a Google password.
