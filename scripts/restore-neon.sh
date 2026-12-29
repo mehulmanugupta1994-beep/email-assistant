@@ -7,6 +7,8 @@ set -Eeuo pipefail
 
 if [[ $# -ne 1 ]]; then echo "Usage: DATABASE_URL=... $0 /path/to/backup.dump.enc" >&2; exit 2; fi
 if [[ -z "${DATABASE_URL:-}" ]]; then echo "ERROR: Set target DATABASE_URL in your private shell." >&2; exit 2; fi
+backup_passphrase="${BACKUP_PASSPHRASE:-}"
+unset BACKUP_PASSPHRASE
 for cmd in pg_restore python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: Missing required command: $cmd" >&2; exit 2; }
 done
@@ -24,7 +26,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 raw="$tmp/email-assistant.dump"
 echo "Decrypting backup (AES-GCM preferred; legacy AES-CBC restore supported)."
-python3 "$(dirname "$0")/backup-crypto.py" decrypt "$backup" "$raw"
+if [[ -n "$backup_passphrase" ]]; then
+  BACKUP_PASSPHRASE="$backup_passphrase" python3 "$(dirname "$0")/backup-crypto.py" decrypt "$backup" "$raw"
+else
+  python3 "$(dirname "$0")/backup-crypto.py" decrypt "$backup" "$raw"
+fi
+unset backup_passphrase
 pg_url="$(python3 - "$DATABASE_URL" "$tmp/pgpass" <<'PY'
 import os, sys
 from urllib.parse import urlsplit, unquote, parse_qs
