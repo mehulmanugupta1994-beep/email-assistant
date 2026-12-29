@@ -13,6 +13,9 @@ for cmd in pg_dump python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: Missing required command: $cmd" >&2; exit 2; }
 done
 
+backup_passphrase="${BACKUP_PASSPHRASE:-}"
+unset BACKUP_PASSPHRASE
+
 BACKUP_DIR="${BACKUP_DIR:-$HOME/email-assistant-backups}"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
@@ -55,8 +58,12 @@ unset pg_url
 if [[ ! -s "$raw" ]]; then echo "ERROR: pg_dump produced an empty file." >&2; exit 1; fi
 
 echo "Encrypting backup with authenticated AES-256-GCM."
-python3 "$(dirname "$0")/backup-crypto.py" encrypt "$raw" "$out"
-unset BACKUP_PASSPHRASE
+if [[ -n "$backup_passphrase" ]]; then
+  BACKUP_PASSPHRASE="$backup_passphrase" python3 "$(dirname "$0")/backup-crypto.py" encrypt "$raw" "$out"
+else
+  python3 "$(dirname "$0")/backup-crypto.py" encrypt "$raw" "$out"
+fi
+unset backup_passphrase
 
 (
   cd "$BACKUP_DIR"
