@@ -79,6 +79,9 @@ jobs:
       - name: Validate shell scripts
         run: bash -n scripts/setup-local.sh scripts/deploy-cloud-run.sh scripts/backup-neon.sh scripts/restore-neon.sh
 
+      - name: Compile backup crypto helper
+        run: python3 -m py_compile scripts/backup-crypto.py
+
       - name: Test backup and restore
         run: bash scripts/test-backup-restore.sh
 
