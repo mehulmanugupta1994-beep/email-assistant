@@ -75,13 +75,13 @@ def decrypt_legacy_cbc(data: bytes, destination: Path, secret: bytes) -> None:
         raise SystemExit("ERROR: Unknown or unsupported backup format.")
     salt = data[8:16]
     material = hashlib.pbkdf2_hmac("sha256", secret, salt, LEGACY_ITERATIONS, dklen=48)
-    decryptor = Cipher(algorithms.AES(material[:32]), modes.CBC(material[32:])).decryptor()
-    padded = decryptor.update(data[16:]) + decryptor.finalize()
-    unpadder = padding.PKCS7(algorithms.AES.block_size).unpadder()
     try:
+        decryptor = Cipher(algorithms.AES(material[:32]), modes.CBC(material[32:])).decryptor()
+        padded = decryptor.update(data[16:]) + decryptor.finalize()
+        unpadder = padding.PKCS7(algorithms.AES.block_size).unpadder()
         plaintext = unpadder.update(padded) + unpadder.finalize()
     except ValueError as exc:
-        raise SystemExit("ERROR: Legacy backup decryption failed; check its passphrase.") from exc
+        raise SystemExit("ERROR: Legacy backup decryption failed; check its passphrase or file integrity.") from exc
     destination.write_bytes(plaintext)
     os.chmod(destination, 0o600)
     print("WARNING: Restored legacy AES-CBC backup. This legacy format is not authenticated;")
