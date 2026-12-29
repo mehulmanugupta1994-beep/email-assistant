@@ -83,7 +83,7 @@ printf 'RESTORE\n' | bash "$ROOT/scripts/restore-neon.sh" "$tmp/legacy.dump.enc"
 
 # The legacy sidecar still detects accidental ciphertext changes before decryption.
 cp "$tmp/legacy.dump.enc" "$tmp/legacy-tampered.dump.enc"
-cp "$tmp/legacy.dump.enc.sha256" "$tmp/legacy-tampered.dump.enc.sha256"
+printf '%s  legacy-tampered.dump.enc\\n' "$(sha256sum "$tmp/legacy.dump.enc" | cut -d' ' -f1)" > "$tmp/legacy-tampered.dump.enc.sha256"
 printf 'x' >> "$tmp/legacy-tampered.dump.enc"
 if printf 'RESTORE\\n' | bash "$ROOT/scripts/restore-neon.sh" "$tmp/legacy-tampered.dump.enc" >/dev/null 2>&1; then
   echo "ERROR: legacy restore unexpectedly accepted a checksum-mismatched backup." >&2
